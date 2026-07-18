@@ -1,0 +1,13 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "types": ["node"],
+    "paths": {
+      "@finance/shared": ["../shared/src/types.ts"]
+    }
+  },
+  "include": ["src"]
+}

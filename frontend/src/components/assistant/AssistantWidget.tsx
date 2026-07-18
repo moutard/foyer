@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState } from 'react';
+import { FloatButton, Drawer, Input, Button, Typography, Alert, Space, Spin, Tag } from 'antd';
+import { MessageOutlined, SendOutlined, ClearOutlined, RobotOutlined } from '@ant-design/icons';
+import ReactMarkdown from 'react-markdown';
+import { useAssistantStatus } from '../../api/assistant';
+import { useAssistantChat } from '../../hooks/useAssistantChat';
+import { SEQUENTIAL_BLUE } from '../../theme/chartColors';
+
+const SUGGESTIONS = [
+  'Analyse la répartition de mon patrimoine et ses risques.',
+  "Simule le remboursement anticipé de mon crédit immobilier.",
+  'Si j\'épargne 500 €/mois à 4 % pendant 15 ans, combien j\'obtiens ?',
+  'Suis-je bien préparé pour la retraite ?',
+];
+
+export function AssistantWidget() {
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState('');
+  const { data: status } = useAssistantStatus();
+  const { messages, isStreaming, send, reset } = useAssistantChat();
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
+  }, [messages]);
+
+  function handleSend(text: string) {
+    if (!text.trim() || isStreaming) return;
+    setInput('');
+    void send(text);
+  }
+
+  const unavailable = status && !status.available;
+  const modelMissing = status?.available && !status.modelReady;
+
+  return (
+    <>
+      <FloatButton
+        icon={<MessageOutlined />}
+        type="primary"
+        tooltip="Assistant patrimonial"
+        onClick={() => setOpen(true)}
+        style={{ insetInlineEnd: 24, insetBlockEnd: 24 }}
+      />
+      <Drawer
+        title={
+          <Space>
+            <RobotOutlined style={{ color: SEQUENTIAL_BLUE }} />
+            <span>Assistant patrimonial</span>
+            {status && (
+              <Tag color={status.available ? 'green' : 'default'} style={{ marginInlineStart: 4 }}>
+                {status.available ? status.model : 'hors ligne'}
+              </Tag>
+            )}
+          </Space>
+        }
+        extra={
+          <Button size="small" icon={<ClearOutlined />} onClick={reset} disabled={messages.length === 0}>
+            Nouvelle conversation
+          </Button>
+        }
+        width={480}
+        open={open}
+        onClose={() => setOpen(false)}
+        styles={{ body: { display: 'flex', flexDirection: 'column', padding: 0 } }}
+      >
+        <div style={{ padding: 16, borderBottom: '1px solid #f0f0f0' }}>
+          {unavailable && (
+            <Alert
+              type="warning"
+              showIcon
+              message="Assistant local hors ligne"
+              description={
+                <span>
+                  Démarrez Ollama pour discuter en local. Installez-le depuis{' '}
+                  <Typography.Text code>ollama.com</Typography.Text>, puis lancez{' '}
+                  <Typography.Text code>ollama pull {status?.model}</Typography.Text>. Vos données
+                  restent sur votre machine.
+                </span>
+              }
+            />
+          )}
+          {modelMissing && (
+            <Alert
+              type="info"
+              showIcon
+              message={`Modèle « ${status?.model} » non installé`}
+              description={
+                <Typography.Text code>ollama pull {status?.model}</Typography.Text>
+              }
+            />
+          )}
+          {!unavailable && !modelMissing && (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              L'assistant analyse vos données financières localement. Analyses fournies à titre
+              informatif — ce n'est pas un conseil financier réglementé.
+            </Typography.Text>
+          )}
+        </div>
+
+        <div ref={scrollRef} style={{ flex: 1, overflow: 'auto', padding: 16 }}>
+          {messages.length === 0 ? (
+            <Space direction="vertical" size={8} style={{ width: '100%' }}>
+              <Typography.Text type="secondary">Quelques idées pour démarrer :</Typography.Text>
+              {SUGGESTIONS.map((s) => (
+                <Button
+                  key={s}
+                  block
+                  style={{ textAlign: 'left', height: 'auto', whiteSpace: 'normal', padding: '8px 12px' }}
+                  onClick={() => handleSend(s)}
+                >
+                  {s}
+                </Button>
+              ))}
+            </Space>
+          ) : (
+            <Space direction="vertical" size={16} style={{ width: '100%' }}>
+              {messages.map((msg, i) => (
+                <ChatBubble key={i} role={msg.role} content={msg.content} streaming={isStreaming && i === messages.length - 1} />
+              ))}
+            </Space>
+          )}
+        </div>
+
+        <div style={{ padding: 16, borderTop: '1px solid #f0f0f0' }}>
+          <Space.Compact style={{ width: '100%' }}>
+            <Input.TextArea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Posez une question sur votre patrimoine…"
+              autoSize={{ minRows: 1, maxRows: 4 }}
+              onPressEnter={(e) => {
+                if (!e.shiftKey) {
+                  e.preventDefault();
+                  handleSend(input);
+                }
+              }}
+            />
+            <Button
+              type="primary"
+              icon={<SendOutlined />}
+              loading={isStreaming}
+              onClick={() => handleSend(input)}
+            />
+          </Space.Compact>
+        </div>
+      </Drawer>
+    </>
+  );
+}
+
+function ChatBubble({ role, content, streaming }: { role: string; content: string; streaming: boolean }) {
+  const isUser = role === 'user';
+  return (
+    <div style={{ display: 'flex', justifyContent: isUser ? 'flex-end' : 'flex-start' }}>
+      <div
+        style={{
+          maxWidth: '85%',
+          padding: '10px 14px',
+          borderRadius: 12,
+          background: isUser ? SEQUENTIAL_BLUE : '#f4f4f2',
+          color: isUser ? '#fff' : 'inherit',
+        }}
+      >
+        {isUser ? (
+          <span style={{ whiteSpace: 'pre-wrap' }}>{content}</span>
+        ) : content ? (
+          <div className="assistant-markdown">
+            <ReactMarkdown>{content}</ReactMarkdown>
+          </div>
+        ) : streaming ? (
+          <Spin size="small" />
+        ) : null}
+      </div>
+    </div>
+  );
+}
