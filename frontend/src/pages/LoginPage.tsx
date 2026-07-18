@@ -3,6 +3,8 @@ import { Button, Card, Form, Input, Typography, Alert, Spin, Divider } from 'ant
 import { useNavigate } from 'react-router-dom';
 import { useBootstrap, useBootstrapStatus, useLogin } from '../api/auth';
 import { ApiError } from '../api/client';
+import { Logo } from '../components/common/Logo';
+import { BRAND_DEEP } from '../theme/chartColors';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -33,13 +35,16 @@ export function LoginPage() {
         justifyContent: 'center',
         alignItems: 'center',
         height: '100vh',
-        background: '#f9f9f7',
+        background: `radial-gradient(120% 120% at 50% 0%, #f7e9dd 0%, #f4ece1 55%)`,
       }}
     >
       <Card style={{ width: 400 }}>
-        <Typography.Title level={3} style={{ marginTop: 0, textAlign: 'center' }}>
-          Patrimoine
-        </Typography.Title>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, marginBottom: 20 }}>
+          <Logo size={40} textColor={BRAND_DEEP} />
+          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+            Le patrimoine de toute la famille, réuni sous un même toit.
+          </Typography.Text>
+        </div>
 
         {needsBootstrap ? (
           <>

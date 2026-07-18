@@ -1,23 +1,49 @@
 import { useEffect, useRef, useState } from 'react';
-import { FloatButton, Drawer, Input, Button, Typography, Alert, Space, Spin, Tag } from 'antd';
-import { MessageOutlined, SendOutlined, ClearOutlined, RobotOutlined } from '@ant-design/icons';
+import {
+  FloatButton,
+  Drawer,
+  Input,
+  Button,
+  Typography,
+  Alert,
+  Space,
+  Spin,
+  Tag,
+  List,
+  Empty,
+} from 'antd';
+import {
+  MessageOutlined,
+  SendOutlined,
+  PlusOutlined,
+  HistoryOutlined,
+  RobotOutlined,
+  DeleteOutlined,
+} from '@ant-design/icons';
+import dayjs from 'dayjs';
+import 'dayjs/locale/fr';
 import ReactMarkdown from 'react-markdown';
-import { useAssistantStatus } from '../../api/assistant';
+import { useAssistantStatus, useConversations, useDeleteConversation } from '../../api/assistant';
 import { useAssistantChat } from '../../hooks/useAssistantChat';
-import { SEQUENTIAL_BLUE } from '../../theme/chartColors';
+import { SEQUENTIAL_BRAND } from '../../theme/chartColors';
+
+dayjs.locale('fr');
 
 const SUGGESTIONS = [
   'Analyse la répartition de mon patrimoine et ses risques.',
-  "Simule le remboursement anticipé de mon crédit immobilier.",
-  'Si j\'épargne 500 €/mois à 4 % pendant 15 ans, combien j\'obtiens ?',
+  'Simule le remboursement anticipé de mon crédit immobilier.',
+  "Si j'épargne 500 €/mois à 4 % pendant 15 ans, combien j'obtiens ?",
   'Suis-je bien préparé pour la retraite ?',
 ];
 
 export function AssistantWidget() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
   const { data: status } = useAssistantStatus();
-  const { messages, isStreaming, send, reset } = useAssistantChat();
+  const { data: conversations = [] } = useConversations();
+  const deleteConversation = useDeleteConversation();
+  const { conversationId, messages, isStreaming, send, loadConversation, newConversation } = useAssistantChat();
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -45,7 +71,7 @@ export function AssistantWidget() {
       <Drawer
         title={
           <Space>
-            <RobotOutlined style={{ color: SEQUENTIAL_BLUE }} />
+            <RobotOutlined style={{ color: SEQUENTIAL_BRAND }} />
             <span>Assistant patrimonial</span>
             {status && (
               <Tag color={status.available ? 'green' : 'default'} style={{ marginInlineStart: 4 }}>
@@ -55,9 +81,14 @@ export function AssistantWidget() {
           </Space>
         }
         extra={
-          <Button size="small" icon={<ClearOutlined />} onClick={reset} disabled={messages.length === 0}>
-            Nouvelle conversation
-          </Button>
+          <Space>
+            <Button size="small" icon={<HistoryOutlined />} onClick={() => setHistoryOpen(true)}>
+              Historique
+            </Button>
+            <Button size="small" type="primary" ghost icon={<PlusOutlined />} onClick={newConversation}>
+              Nouvelle
+            </Button>
+          </Space>
         }
         width={480}
         open={open}
@@ -85,9 +116,7 @@ export function AssistantWidget() {
               type="info"
               showIcon
               message={`Modèle « ${status?.model} » non installé`}
-              description={
-                <Typography.Text code>ollama pull {status?.model}</Typography.Text>
-              }
+              description={<Typography.Text code>ollama pull {status?.model}</Typography.Text>}
             />
           )}
           {!unavailable && !modelMissing && (
@@ -116,7 +145,12 @@ export function AssistantWidget() {
           ) : (
             <Space direction="vertical" size={16} style={{ width: '100%' }}>
               {messages.map((msg, i) => (
-                <ChatBubble key={i} role={msg.role} content={msg.content} streaming={isStreaming && i === messages.length - 1} />
+                <ChatBubble
+                  key={i}
+                  role={msg.role}
+                  content={msg.content}
+                  streaming={isStreaming && i === messages.length - 1}
+                />
               ))}
             </Space>
           )}
@@ -144,6 +178,56 @@ export function AssistantWidget() {
             />
           </Space.Compact>
         </div>
+
+        <Drawer
+          title="Conversations"
+          width={400}
+          open={historyOpen}
+          onClose={() => setHistoryOpen(false)}
+          styles={{ body: { padding: 0 } }}
+        >
+          {conversations.length === 0 ? (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description="Aucune conversation enregistrée"
+              style={{ marginTop: 48 }}
+            />
+          ) : (
+            <List
+              dataSource={conversations}
+              renderItem={(c) => (
+                <List.Item
+                  style={{
+                    cursor: 'pointer',
+                    paddingInline: 16,
+                    background: c.id === conversationId ? '#eaf1fb' : undefined,
+                  }}
+                  onClick={() => {
+                    void loadConversation(c.id);
+                    setHistoryOpen(false);
+                  }}
+                  actions={[
+                    <Button
+                      key="del"
+                      type="text"
+                      icon={<DeleteOutlined />}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (c.id === conversationId) newConversation();
+                        deleteConversation.mutate(c.id);
+                      }}
+                    />,
+                  ]}
+                >
+                  <List.Item.Meta
+                    title={c.title}
+                    description={dayjs(c.updatedAt).format('D MMM YYYY, HH:mm')}
+                  />
+                </List.Item>
+              )}
+            />
+          )}
+        </Drawer>
       </Drawer>
     </>
   );
@@ -158,7 +242,7 @@ function ChatBubble({ role, content, streaming }: { role: string; content: strin
           maxWidth: '85%',
           padding: '10px 14px',
           borderRadius: 12,
-          background: isUser ? SEQUENTIAL_BLUE : '#f4f4f2',
+          background: isUser ? SEQUENTIAL_BRAND : '#f4f4f2',
           color: isUser ? '#fff' : 'inherit',
         }}
       >

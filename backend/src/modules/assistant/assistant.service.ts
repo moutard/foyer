@@ -53,16 +53,6 @@ export async function* streamChat(
   messages: ChatMessageDTO[],
   signal: AbortSignal,
 ): AsyncGenerator<string> {
-  // Probe first: a fetch to a closed port can hang (Happy-Eyeballs on localhost)
-  // instead of refusing, so fail fast with a clear message when Ollama is down.
-  const status = await getAssistantStatus();
-  if (!status.available) {
-    throw new Error("Ollama n'est pas démarré (http://localhost:11434 injoignable)");
-  }
-  if (!status.modelReady) {
-    throw new Error(`le modèle « ${config.ollamaModel} » n'est pas installé (ollama pull ${config.ollamaModel})`);
-  }
-
   const ollamaMessages = [
     { role: 'system', content: buildSystemPrompt() },
     ...messages.map((m) => ({ role: m.role, content: m.content })),

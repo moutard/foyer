@@ -2,7 +2,7 @@ import { Line } from '@ant-design/plots';
 import dayjs from 'dayjs';
 import 'dayjs/locale/fr';
 import type { Currency, NetWorthHistoryPointDTO } from '@finance/shared';
-import { SEQUENTIAL_BLUE } from '../../theme/chartColors';
+import { SEQUENTIAL_BRAND } from '../../theme/chartColors';
 import { formatMoney } from '../common/MoneyValue';
 
 dayjs.locale('fr');
@@ -26,8 +26,8 @@ export function NetWorthLineChart({ history, currency }: NetWorthLineChartProps)
       shapeField="smooth"
       height={280}
       scale={{ x: { type: 'time' } }}
-      style={{ lineWidth: 2, stroke: SEQUENTIAL_BLUE }}
-      area={{ style: { fillOpacity: 0.08, fill: SEQUENTIAL_BLUE } }}
+      style={{ lineWidth: 2, stroke: SEQUENTIAL_BRAND }}
+      area={{ style: { fillOpacity: 0.08, fill: SEQUENTIAL_BRAND } }}
       axis={{
         y: {
           labelFormatter: (v: number) => formatMoney(v * 100, currency),

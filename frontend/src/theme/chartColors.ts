@@ -32,8 +32,19 @@ export const ASSET_KIND_LABELS: Record<AssetKind, string> = {
   other: 'Autre',
 };
 
-/** Single-hue sequential ramp used for the net worth line chart. */
-export const SEQUENTIAL_BLUE = '#2a78d6';
+// --- Foyer brand palette -----------------------------------------------------
+/** Primary brand colour (terracotta) — buttons, nav, links, sequential charts. */
+export const BRAND_PRIMARY = '#c0543a';
+/** Warm accent (ochre) — hearth glow; used for highlights. */
+export const BRAND_ACCENT = '#d99a2b';
+/** Deep "burnt earth" tone — wordmark, headings on light surfaces. */
+export const BRAND_DEEP = '#3a241c';
+/** Warm surfaces. */
+export const BRAND_CREAM = '#f4ece1';
+export const BRAND_SURFACE = '#fffdf9';
 
-export const SUCCESS_COLOR = '#006300';
-export const DANGER_COLOR = '#d03b3b';
+/** Single-hue sequential ramp used for the net worth / value line charts. */
+export const SEQUENTIAL_BRAND = BRAND_PRIMARY;
+
+export const SUCCESS_COLOR = '#3d7a2f';
+export const DANGER_COLOR = '#c0392b';

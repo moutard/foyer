@@ -10,7 +10,7 @@ import { useLiability, useLiabilityAmortization, useDeleteLiability } from '../a
 import { useAssets } from '../api/assets';
 import { LiabilityFormModal } from '../components/liabilities/LiabilityFormModal';
 import { MoneyValue, formatMoney } from '../components/common/MoneyValue';
-import { SEQUENTIAL_BLUE } from '../theme/chartColors';
+import { SEQUENTIAL_BRAND } from '../theme/chartColors';
 
 dayjs.locale('fr');
 
@@ -129,9 +129,9 @@ function LoanOverview({ amortization }: { amortization: AmortizationDTO }) {
             size={20}
             percent={Math.round(amortization.repaidPct * 100)}
             showInfo={false}
-            strokeColor={SEQUENTIAL_BLUE}
+            strokeColor={SEQUENTIAL_BRAND}
           />
-          <Typography.Text strong style={{ color: SEQUENTIAL_BLUE }}>
+          <Typography.Text strong style={{ color: SEQUENTIAL_BRAND }}>
             {(amortization.repaidPct * 100).toFixed(2)}%
           </Typography.Text>
           <Typography.Text type="secondary">de votre crédit</Typography.Text>

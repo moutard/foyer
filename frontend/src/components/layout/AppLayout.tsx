@@ -12,6 +12,7 @@ import {
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { AssistantWidget } from '../assistant/AssistantWidget';
+import { Logo } from '../common/Logo';
 
 const { Sider, Content } = Layout;
 
@@ -38,7 +39,9 @@ export function AppLayout() {
     <Layout style={{ height: '100vh', overflow: 'hidden' }}>
       <Sider width={220} theme="light" style={{ borderRight: '1px solid #f0f0f0', height: '100vh' }}>
         <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-          <div style={{ padding: '20px 24px 12px', fontSize: 18, fontWeight: 600 }}>Patrimoine</div>
+          <div style={{ padding: '20px 20px 12px' }}>
+            <Logo size={26} />
+          </div>
           <Menu
             mode="inline"
             selectedKeys={[typeof selectedKey === 'string' ? selectedKey : '/']}

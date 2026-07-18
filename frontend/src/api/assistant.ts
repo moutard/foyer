@@ -1,5 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
-import type { AssistantStatusDTO, ChatMessageDTO } from '@finance/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  AssistantStatusDTO,
+  ConversationDetailDTO,
+  ConversationSummaryDTO,
+} from '@finance/shared';
 import { api } from './client';
 
 export function useAssistantStatus() {
@@ -10,7 +14,27 @@ export function useAssistantStatus() {
   });
 }
 
+export function useConversations() {
+  return useQuery({
+    queryKey: ['assistant', 'conversations'],
+    queryFn: () => api.get<ConversationSummaryDTO[]>('/assistant/conversations'),
+  });
+}
+
+export function fetchConversation(id: number) {
+  return api.get<ConversationDetailDTO>(`/assistant/conversations/${id}`);
+}
+
+export function useDeleteConversation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.delete<void>(`/assistant/conversations/${id}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['assistant', 'conversations'] }),
+  });
+}
+
 export interface StreamHandlers {
+  onConversationId: (id: number) => void;
   onToken: (token: string) => void;
   onError: (message: string) => void;
   onDone: () => void;
@@ -19,14 +43,17 @@ export interface StreamHandlers {
 
 /**
  * Streams a chat completion from the local assistant. Reads the SSE body chunk
- * by chunk and dispatches tokens as they arrive.
+ * by chunk and dispatches events as they arrive.
  */
-export async function streamAssistantChat(messages: ChatMessageDTO[], handlers: StreamHandlers) {
+export async function streamAssistantChat(
+  input: { conversationId?: number; content: string },
+  handlers: StreamHandlers,
+) {
   const response = await fetch('/api/assistant/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
-    body: JSON.stringify({ messages }),
+    body: JSON.stringify(input),
     signal: handlers.signal,
   });
 
@@ -54,7 +81,13 @@ export async function streamAssistantChat(messages: ChatMessageDTO[], handlers: 
       if (!line.startsWith('data:')) continue;
       const payload = line.slice(5).trim();
       try {
-        const data = JSON.parse(payload) as { token?: string; error?: string; done?: boolean };
+        const data = JSON.parse(payload) as {
+          conversationId?: number;
+          token?: string;
+          error?: string;
+          done?: boolean;
+        };
+        if (data.conversationId) handlers.onConversationId(data.conversationId);
         if (data.token) handlers.onToken(data.token);
         if (data.error) handlers.onError(data.error);
         if (data.done) handlers.onDone();
