@@ -34,10 +34,24 @@ export type LiabilityKind = 'mortgage' | 'other';
 // Family members & auth
 // ---------------------------------------------------------------------------
 
+/** Avatar keys map to /avatar-<key>.png in the frontend public folder. */
+export const AVATAR_KEYS = [
+  'alliance',
+  'equilibre',
+  'essentiel',
+  'individu',
+  'repere',
+  'stable',
+  'unique',
+  'valeur',
+] as const;
+export type AvatarKey = (typeof AVATAR_KEYS)[number];
+
 export interface FamilyMemberDTO {
   id: number;
   firstName: string;
   lastName: string;
+  avatar: string | null;
   hasLogin: boolean;
   createdAt: string;
 }
@@ -45,11 +59,13 @@ export interface FamilyMemberDTO {
 export interface CreateFamilyMemberInput {
   firstName: string;
   lastName: string;
+  avatar?: string | null;
 }
 
 export interface UpdateFamilyMemberInput {
   firstName?: string;
   lastName?: string;
+  avatar?: string | null;
 }
 
 export interface AttachCredentialsInput {
@@ -63,6 +79,7 @@ export interface AuthUserDTO {
   familyMemberId: number;
   firstName: string;
   lastName: string;
+  avatar: string | null;
 }
 
 export interface LoginInput {
@@ -89,6 +106,7 @@ export interface AssetOwnerDTO {
   familyMemberId: number;
   firstName: string;
   lastName: string;
+  avatar: string | null;
   ownershipBps: number;
 }
 
@@ -155,6 +173,41 @@ export interface AssetValueHistoryPointDTO {
   unitPriceCents: number | null;
   currentValueCents: number | null;
   computedValueCents: number;
+}
+
+// ---------------------------------------------------------------------------
+// Statement import (parse a bank PDF with the local LLM)
+// ---------------------------------------------------------------------------
+
+/** One holding proposed from a parsed statement, ready to review before creation. */
+export interface ImportedAssetProposalDTO {
+  name: string;
+  isin: string | null;
+  kind: AssetKind;
+  valuationType: ValuationType;
+  currency: Currency;
+  quantity: string | null;
+  unitPriceCents: number | null;
+  currentValueCents: number | null;
+  /** value in the statement's currency, for display/ranking */
+  computedValueCents: number;
+}
+
+export interface AnalyzeStatementInput {
+  /** base64-encoded PDF */
+  fileBase64: string;
+}
+
+export interface AnalyzeStatementResultDTO {
+  proposals: ImportedAssetProposalDTO[];
+}
+
+export interface CreateImportedAssetsInput {
+  assets: CreateAssetInput[];
+}
+
+export interface CreateImportedAssetsResultDTO {
+  created: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -292,6 +345,21 @@ export interface SettingsDTO {
 
 export interface UpdateSettingsInput {
   displayCurrency?: Currency;
+}
+
+export interface DatabaseInfoDTO {
+  /** absolute path to the SQLite file currently in use */
+  path: string;
+  exists: boolean;
+  sizeBytes: number;
+  /** the containing directory is writable */
+  dirWritable: boolean;
+  /** using the built-in default location (no custom path set) */
+  isDefault: boolean;
+}
+
+export interface SetDatabaseLocationInput {
+  path: string;
 }
 
 // ---------------------------------------------------------------------------

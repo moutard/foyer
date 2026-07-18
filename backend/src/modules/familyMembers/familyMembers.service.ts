@@ -10,6 +10,7 @@ function toDTO(member: typeof familyMembers.$inferSelect, hasLogin: boolean): Fa
     id: member.id,
     firstName: member.firstName,
     lastName: member.lastName,
+    avatar: member.avatar,
     hasLogin,
     createdAt: member.createdAt.toISOString(),
   };

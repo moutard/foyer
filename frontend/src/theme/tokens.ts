@@ -1,40 +1,41 @@
-import type { ThemeConfig } from 'antd';
-import { BRAND_PRIMARY, BRAND_DEEP, BRAND_CREAM, BRAND_SURFACE, DANGER_COLOR } from './chartColors';
+import { theme, type ThemeConfig } from 'antd';
+import { ACTIVE } from './brand';
 
 export const themeConfig: ThemeConfig = {
+  algorithm: ACTIVE.dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
   token: {
-    colorPrimary: BRAND_PRIMARY,
-    colorLink: BRAND_PRIMARY,
-    colorInfo: BRAND_PRIMARY,
-    colorError: DANGER_COLOR,
+    colorPrimary: ACTIVE.primary,
+    colorLink: ACTIVE.primary,
+    colorInfo: ACTIVE.primary,
+    colorError: ACTIVE.danger,
     borderRadius: 10,
-    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
-    colorBgLayout: BRAND_CREAM,
-    colorBgContainer: BRAND_SURFACE,
-    colorTextHeading: BRAND_DEEP,
-    colorText: '#3d3229',
-    colorBorderSecondary: '#ece2d5',
+    fontFamily: "'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+    colorBgLayout: ACTIVE.bgLayout,
+    colorBgContainer: ACTIVE.bgContainer,
+    colorTextHeading: ACTIVE.heading,
+    colorText: ACTIVE.text,
+    colorBorderSecondary: ACTIVE.borderSecondary,
   },
   components: {
     Layout: {
-      siderBg: BRAND_SURFACE,
-      headerBg: BRAND_SURFACE,
+      siderBg: ACTIVE.bgContainer,
+      headerBg: ACTIVE.bgContainer,
     },
     Menu: {
-      itemSelectedBg: '#f6e4dc',
-      itemSelectedColor: BRAND_PRIMARY,
-      itemColor: '#6a5c50',
+      itemSelectedBg: ACTIVE.menuSelectedBg,
+      itemSelectedColor: ACTIVE.primary,
+      itemColor: ACTIVE.menuItemColor,
     },
     Card: {
       borderRadiusLG: 16,
-      colorBorderSecondary: '#efe6d9',
+      colorBorderSecondary: ACTIVE.borderSecondary,
     },
     Button: {
       primaryShadow: 'none',
     },
     Table: {
-      headerBg: '#faf5ee',
-      headerColor: '#6a5c50',
+      headerBg: ACTIVE.tableHeaderBg,
+      headerColor: ACTIVE.menuItemColor,
     },
   },
 };

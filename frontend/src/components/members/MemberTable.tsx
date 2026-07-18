@@ -1,7 +1,8 @@
-import { Table, Tag, Typography, Dropdown, Button } from 'antd';
+import { Table, Tag, Typography, Dropdown, Button, Space } from 'antd';
 import type { MenuProps } from 'antd';
 import { MoreOutlined } from '@ant-design/icons';
 import type { FamilyMemberDTO } from '@finance/shared';
+import { MemberAvatar } from '../common/MemberAvatar';
 
 interface MemberTableProps {
   members: FamilyMemberDTO[];
@@ -20,7 +21,12 @@ export function MemberTable({ members, onEdit, onDelete, onAttachCredentials }: 
         {
           title: 'Prénom',
           dataIndex: 'firstName',
-          render: (name: string) => <Typography.Text strong>{name}</Typography.Text>,
+          render: (name: string, member) => (
+            <Space>
+              <MemberAvatar avatar={member.avatar} firstName={member.firstName} lastName={member.lastName} />
+              <Typography.Text strong>{name}</Typography.Text>
+            </Space>
+          ),
         },
         { title: 'Nom', dataIndex: 'lastName' },
         {

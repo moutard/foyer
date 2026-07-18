@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import type { AssetDTO, Currency } from '@finance/shared';
 import { AssetKindTag } from '../common/AssetKindTag';
 import { MoneyValue, formatPercent } from '../common/MoneyValue';
+import { MemberAvatar } from '../common/MemberAvatar';
 import { ASSET_KIND_COLORS } from '../../theme/chartColors';
 
 interface AssetTableProps {
@@ -76,10 +77,12 @@ export function AssetTable({
         <Avatar.Group max={{ count: 3 }}>
           {asset.owners.map((owner) => (
             <Tooltip key={owner.familyMemberId} title={`${owner.firstName} ${owner.lastName}`}>
-              <Avatar size="small">
-                {owner.firstName[0]}
-                {owner.lastName[0]}
-              </Avatar>
+              <MemberAvatar
+                avatar={owner.avatar}
+                firstName={owner.firstName}
+                lastName={owner.lastName}
+                size="small"
+              />
             </Tooltip>
           ))}
         </Avatar.Group>

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { SettingsDTO, UpdateSettingsInput } from '@finance/shared';
+import type { DatabaseInfoDTO, SettingsDTO, UpdateSettingsInput } from '@finance/shared';
 import { api } from './client';
 
 export function useSettings() {
@@ -18,5 +18,42 @@ export function useUpdateSettings() {
       queryClient.invalidateQueries({ queryKey: ['net-worth'] });
       queryClient.invalidateQueries({ queryKey: ['assets'] });
     },
+  });
+}
+
+export function useDatabaseInfo() {
+  return useQuery({
+    queryKey: ['settings', 'database'],
+    queryFn: () => api.get<DatabaseInfoDTO>('/settings/database'),
+  });
+}
+
+/** After relocation the whole dataset changes — refetch everything. */
+function useInvalidateAllData() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries();
+}
+
+export function useSetDatabaseLocation() {
+  const invalidate = useInvalidateAllData();
+  return useMutation({
+    mutationFn: (path: string) => api.put<DatabaseInfoDTO>('/settings/database', { path }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useResetDatabaseLocation() {
+  const invalidate = useInvalidateAllData();
+  return useMutation({
+    mutationFn: () => api.delete<DatabaseInfoDTO>('/settings/database'),
+    onSuccess: invalidate,
+  });
+}
+
+/** Opens the native macOS Finder chooser on the backend machine. */
+export function useBrowseDatabasePath() {
+  return useMutation({
+    mutationFn: (mode: 'folder' | 'file') =>
+      api.post<{ path: string | null }>('/settings/database/browse', { mode }),
   });
 }

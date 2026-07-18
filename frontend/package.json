@@ -13,6 +13,8 @@
     "@ant-design/icons": "^5.4.0",
     "@ant-design/plots": "^2.3.2",
     "@finance/shared": "*",
+    "@fontsource-variable/inter": "^5.2.8",
+    "@fontsource/cormorant-garamond": "^5.2.11",
     "@tanstack/react-query": "^5.51.23",
     "antd": "^5.20.1",
     "dayjs": "^1.11.12",

@@ -25,7 +25,7 @@ import 'dayjs/locale/fr';
 import ReactMarkdown from 'react-markdown';
 import { useAssistantStatus, useConversations, useDeleteConversation } from '../../api/assistant';
 import { useAssistantChat } from '../../hooks/useAssistantChat';
-import { SEQUENTIAL_BRAND } from '../../theme/chartColors';
+import { BRAND_PRIMARY, BRAND_BUBBLE } from '../../theme/chartColors';
 
 dayjs.locale('fr');
 
@@ -71,7 +71,7 @@ export function AssistantWidget() {
       <Drawer
         title={
           <Space>
-            <RobotOutlined style={{ color: SEQUENTIAL_BRAND }} />
+            <RobotOutlined style={{ color: BRAND_PRIMARY }} />
             <span>Assistant patrimonial</span>
             {status && (
               <Tag color={status.available ? 'green' : 'default'} style={{ marginInlineStart: 4 }}>
@@ -242,7 +242,7 @@ function ChatBubble({ role, content, streaming }: { role: string; content: strin
           maxWidth: '85%',
           padding: '10px 14px',
           borderRadius: 12,
-          background: isUser ? SEQUENTIAL_BRAND : '#f4f4f2',
+          background: isUser ? BRAND_PRIMARY : BRAND_BUBBLE,
           color: isUser ? '#fff' : 'inherit',
         }}
       >

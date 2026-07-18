@@ -3,8 +3,9 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { getConfiguredDbPath } from './location';
 
-const databasePath = process.env.DATABASE_PATH ?? path.join(__dirname, '../../data/finance.sqlite');
+const databasePath = getConfiguredDbPath();
 
 const sqlite = new Database(databasePath);
 const db = drizzle(sqlite);

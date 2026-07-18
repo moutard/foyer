@@ -10,7 +10,7 @@ import { useLiability, useLiabilityAmortization, useDeleteLiability } from '../a
 import { useAssets } from '../api/assets';
 import { LiabilityFormModal } from '../components/liabilities/LiabilityFormModal';
 import { MoneyValue, formatMoney } from '../components/common/MoneyValue';
-import { SEQUENTIAL_BRAND } from '../theme/chartColors';
+import { SEQUENTIAL_BRAND, CHART_INK, CHART_GRID } from '../theme/chartColors';
 
 dayjs.locale('fr');
 
@@ -146,13 +146,19 @@ function LoanOverview({ amortization }: { amortization: AmortizationDTO }) {
           shapeField="smooth"
           height={260}
           scale={{ x: { type: 'time' } }}
-          style={{ lineWidth: 2, stroke: '#eb6834' }}
-          area={{ style: { fillOpacity: 0.08, fill: '#eb6834' } }}
+          style={{ lineWidth: 2, stroke: SEQUENTIAL_BRAND }}
+          area={{ style: { fillOpacity: 0.08, fill: SEQUENTIAL_BRAND } }}
           axis={{
-            y: { labelFormatter: (v: number) => formatMoney(v * 100, amortization.currency) },
+            y: {
+              labelFormatter: (v: number) => formatMoney(v * 100, amortization.currency),
+              labelFill: CHART_INK,
+              gridStroke: CHART_GRID,
+            },
             x: {
               size: 32,
               tickCount: 6,
+              labelFill: CHART_INK,
+              lineStroke: CHART_GRID,
               labelAutoRotate: false,
               labelFormatter: (d: Date | string | number) => dayjs(d).format('MMM YYYY'),
             },

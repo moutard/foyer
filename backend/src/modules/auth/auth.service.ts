@@ -32,6 +32,7 @@ function toAuthUserDTO(user: typeof users.$inferSelect, member: typeof familyMem
     familyMemberId: member.id,
     firstName: member.firstName,
     lastName: member.lastName,
+    avatar: member.avatar,
   };
 }
 

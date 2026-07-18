@@ -10,3 +10,4 @@ backend/data/*.sqlite
 backend/data/*.sqlite-journal
 backend/data/*.sqlite-shm
 backend/data/*.sqlite-wal
+backend/data/config.json

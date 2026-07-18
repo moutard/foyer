@@ -29,6 +29,7 @@ function getOwners(assetId: number): AssetOwnerDTO[] {
       familyMemberId: assetOwners.familyMemberId,
       firstName: familyMembers.firstName,
       lastName: familyMembers.lastName,
+      avatar: familyMembers.avatar,
       ownershipBps: assetOwners.ownershipBps,
     })
     .from(assetOwners)

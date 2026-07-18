@@ -1,6 +1,6 @@
 import { Pie } from '@ant-design/plots';
 import type { Currency, NetWorthByTypeDTO } from '@finance/shared';
-import { ASSET_KIND_COLORS, ASSET_KIND_LABELS } from '../../theme/chartColors';
+import { ASSET_KIND_COLORS, ASSET_KIND_LABELS, CHART_INK } from '../../theme/chartColors';
 import { formatMoney } from '../common/MoneyValue';
 
 interface AllocationDonutChartProps {
@@ -30,6 +30,7 @@ export function AllocationDonutChart({ byType, currency }: AllocationDonutChartP
           position: 'bottom',
           rowPadding: 4,
           itemLabelFontSize: 12,
+          itemLabelFill: CHART_INK,
         },
       }}
       tooltip={{

@@ -1,16 +1,8 @@
 import type { AssetKind } from '@finance/shared';
+import { ACTIVE } from './brand';
 
-/** Fixed-order categorical palette (validated for CVD-safe adjacent contrast). */
-export const CATEGORICAL_COLORS = [
-  '#2a78d6', // blue
-  '#1baf7a', // aqua
-  '#eda100', // yellow
-  '#008300', // green
-  '#4a3aa7', // violet
-  '#e34948', // red
-  '#e87ba4', // magenta
-  '#eb6834', // orange
-] as const;
+/** Fixed-order categorical palette (CVD-safe), from the active brand. */
+export const CATEGORICAL_COLORS = ACTIVE.categorical;
 
 export const ASSET_KIND_COLORS: Record<AssetKind, string> = {
   real_estate: CATEGORICAL_COLORS[0],
@@ -32,19 +24,21 @@ export const ASSET_KIND_LABELS: Record<AssetKind, string> = {
   other: 'Autre',
 };
 
-// --- Foyer brand palette -----------------------------------------------------
-/** Primary brand colour (terracotta) — buttons, nav, links, sequential charts. */
-export const BRAND_PRIMARY = '#c0543a';
-/** Warm accent (ochre) — hearth glow; used for highlights. */
-export const BRAND_ACCENT = '#d99a2b';
-/** Deep "burnt earth" tone — wordmark, headings on light surfaces. */
-export const BRAND_DEEP = '#3a241c';
-/** Warm surfaces. */
-export const BRAND_CREAM = '#f4ece1';
-export const BRAND_SURFACE = '#fffdf9';
+// --- Brand palette (derived from the active brand) ---------------------------
+export const BRAND_PRIMARY = ACTIVE.primary;
+export const BRAND_ACCENT = ACTIVE.accent;
+export const BRAND_DEEP = ACTIVE.wordmark;
+export const BRAND_CREAM = ACTIVE.bgLayout;
+export const BRAND_SURFACE = ACTIVE.bgContainer;
+export const BRAND_BUBBLE = ACTIVE.bubble;
 
 /** Single-hue sequential ramp used for the net worth / value line charts. */
-export const SEQUENTIAL_BRAND = BRAND_PRIMARY;
+export const SEQUENTIAL_BRAND = ACTIVE.sequential;
 
-export const SUCCESS_COLOR = '#3d7a2f';
-export const DANGER_COLOR = '#c0392b';
+export const SUCCESS_COLOR = ACTIVE.success;
+export const DANGER_COLOR = ACTIVE.danger;
+
+/** Chart axis/label ink and gridlines, tuned to the brand's surface. */
+export const CHART_INK = ACTIVE.chartInk;
+export const CHART_GRID = ACTIVE.chartGrid;
+export const IS_DARK = ACTIVE.dark;

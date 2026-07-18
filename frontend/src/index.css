@@ -1,3 +1,8 @@
+body {
+  font-family: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial,
+    sans-serif;
+}
+
 /* Compact markdown rendering inside assistant chat bubbles. */
 .assistant-markdown > *:first-child {
   margin-top: 0;

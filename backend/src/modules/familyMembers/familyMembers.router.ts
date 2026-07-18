@@ -1,8 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { AVATAR_KEYS } from '@finance/shared';
 import { requireAuth } from '../../middleware/requireAuth';
 import { asyncHandler } from '../../utils/asyncHandler';
 import * as familyMembersService from './familyMembers.service';
+
+const avatarSchema = z.enum(AVATAR_KEYS).nullish();
 
 export const familyMembersRouter = Router();
 familyMembersRouter.use(requireAuth);
@@ -17,6 +20,7 @@ familyMembersRouter.get(
 const createSchema = z.object({
   firstName: z.string().min(1),
   lastName: z.string().min(1),
+  avatar: avatarSchema,
 });
 
 familyMembersRouter.post(
@@ -30,6 +34,7 @@ familyMembersRouter.post(
 const updateSchema = z.object({
   firstName: z.string().min(1).optional(),
   lastName: z.string().min(1).optional(),
+  avatar: avatarSchema,
 });
 
 familyMembersRouter.patch(

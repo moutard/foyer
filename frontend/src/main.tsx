@@ -7,8 +7,18 @@ import frFR from 'antd/locale/fr_FR';
 import { App } from './App';
 import { AuthProvider } from './context/AuthContext';
 import { themeConfig } from './theme/tokens';
+import { ACTIVE } from './theme/brand';
+import '@fontsource-variable/inter';
+import '@fontsource/cormorant-garamond/600.css';
 import 'antd/dist/reset.css';
 import './index.css';
+
+// Brand-driven tab title + favicon (so switching ACTIVE flips everything).
+document.title = `${ACTIVE.name} — Patrimoine`;
+const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+if (favicon) {
+  favicon.href = `/favicon-${ACTIVE.key}.svg`;
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {

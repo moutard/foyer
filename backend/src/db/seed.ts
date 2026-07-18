@@ -24,12 +24,12 @@ function main() {
 
   const alex = db
     .insert(familyMembers)
-    .values({ firstName: 'Alex', lastName: 'Martin' })
+    .values({ firstName: 'Alex', lastName: 'Martin', avatar: 'alliance' })
     .returning()
     .get();
   const jordan = db
     .insert(familyMembers)
-    .values({ firstName: 'Jordan', lastName: 'Martin' })
+    .values({ firstName: 'Jordan', lastName: 'Martin', avatar: 'equilibre' })
     .returning()
     .get();
 

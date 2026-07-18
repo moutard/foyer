@@ -1,4 +1,4 @@
-import { Layout, Menu, Avatar, Dropdown, Typography } from 'antd';
+import { Layout, Menu, Dropdown, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import {
   WalletOutlined,
@@ -6,13 +6,13 @@ import {
   TeamOutlined,
   SettingOutlined,
   LogoutOutlined,
-  UserOutlined,
   MoreOutlined,
 } from '@ant-design/icons';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { AssistantWidget } from '../assistant/AssistantWidget';
 import { Logo } from '../common/Logo';
+import { MemberAvatar } from '../common/MemberAvatar';
 
 const { Sider, Content } = Layout;
 
@@ -61,7 +61,12 @@ export function AppLayout() {
                 border: '1px solid #f0f0f0',
               }}
             >
-              <Avatar icon={<UserOutlined />} size="small" />
+              <MemberAvatar
+                avatar={user?.avatar}
+                firstName={user?.firstName}
+                lastName={user?.lastName}
+                size="small"
+              />
               <Typography.Text style={{ flex: 1 }} ellipsis>
                 {user?.firstName} {user?.lastName}
               </Typography.Text>

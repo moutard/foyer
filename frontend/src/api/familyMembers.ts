@@ -29,7 +29,14 @@ export function useUpdateFamilyMember() {
   return useMutation({
     mutationFn: ({ id, input }: { id: number; input: UpdateFamilyMemberInput }) =>
       api.patch<FamilyMemberDTO>(`/family-members/${id}`, input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: KEY });
+      // The edited member may be the signed-in user — refresh the identity used
+      // by the sidebar avatar/name.
+      queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
+      // Owner names/avatars are embedded in asset rows too.
+      queryClient.invalidateQueries({ queryKey: ['assets'] });
+    },
   });
 }
 

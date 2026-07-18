@@ -11,7 +11,7 @@ import { useFamilyMembers } from '../api/familyMembers';
 import { AssetKindTag } from '../components/common/AssetKindTag';
 import { MoneyValue, formatMoney, formatPercent } from '../components/common/MoneyValue';
 import { AssetFormModal } from '../components/assets/AssetFormModal';
-import { SEQUENTIAL_BRAND } from '../theme/chartColors';
+import { SEQUENTIAL_BRAND, CHART_INK, CHART_GRID } from '../theme/chartColors';
 
 dayjs.locale('fr');
 
@@ -121,10 +121,16 @@ export function AssetDetailPage() {
             style={{ lineWidth: 2, stroke: SEQUENTIAL_BRAND }}
             area={{ style: { fillOpacity: 0.08, fill: SEQUENTIAL_BRAND } }}
             axis={{
-              y: { labelFormatter: (v: number) => formatMoney(v * 100, asset.currency) },
+              y: {
+                labelFormatter: (v: number) => formatMoney(v * 100, asset.currency),
+                labelFill: CHART_INK,
+                gridStroke: CHART_GRID,
+              },
               x: {
                 size: 32,
                 tickCount: 5,
+                labelFill: CHART_INK,
+                lineStroke: CHART_GRID,
                 labelAutoRotate: false,
                 labelFormatter: (d: Date | string | number) => dayjs(d).format('MMM YYYY'),
               },

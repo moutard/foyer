@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useBootstrap, useBootstrapStatus, useLogin } from '../api/auth';
 import { ApiError } from '../api/client';
 import { Logo } from '../components/common/Logo';
-import { BRAND_DEEP } from '../theme/chartColors';
+import { ACTIVE } from '../theme/brand';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -35,14 +35,14 @@ export function LoginPage() {
         justifyContent: 'center',
         alignItems: 'center',
         height: '100vh',
-        background: `radial-gradient(120% 120% at 50% 0%, #f7e9dd 0%, #f4ece1 55%)`,
+        background: ACTIVE.loginBg,
       }}
     >
       <Card style={{ width: 400 }}>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, marginBottom: 20 }}>
-          <Logo size={40} textColor={BRAND_DEEP} />
+          <Logo size={40} />
           <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-            Le patrimoine de toute la famille, réuni sous un même toit.
+            {ACTIVE.tagline}
           </Typography.Text>
         </div>
 
