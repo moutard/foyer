@@ -11,6 +11,8 @@ import { netWorthRouter } from './modules/netWorth/netWorth.router';
 import { settingsRouter } from './modules/settings/settings.router';
 import { assistantRouter } from './modules/assistant/assistant.router';
 import { importRouter } from './modules/import/import.router';
+import { budgetRouter } from './modules/budget/budget.router';
+import { planRouter } from './modules/plan/plan.router';
 import { errorHandler } from './middleware/errorHandler';
 
 export function createApp() {
@@ -32,6 +34,8 @@ export function createApp() {
   app.use('/api/settings', settingsRouter);
   app.use('/api/assistant', assistantRouter);
   app.use('/api/import', importRouter);
+  app.use('/api/budget', budgetRouter);
+  app.use('/api/plan', planRouter);
 
   if (process.env.NODE_ENV === 'production') {
     const frontendDist = path.join(__dirname, '../../frontend/dist');

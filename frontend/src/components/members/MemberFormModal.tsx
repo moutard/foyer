@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
-import { Modal, Form, Input, Alert, Avatar } from 'antd';
+import { Modal, Form, Input, InputNumber, Select, Alert, Avatar, DatePicker, Space } from 'antd';
+import dayjs from 'dayjs';
+import { CURRENCIES } from '@finance/shared';
 import type { FamilyMemberDTO } from '@finance/shared';
 import { useCreateFamilyMember, useUpdateFamilyMember } from '../../api/familyMembers';
 import { AVATARS, avatarUrl } from '../common/avatars';
@@ -15,6 +17,9 @@ interface FormValues {
   firstName: string;
   lastName: string;
   avatar?: string | null;
+  dateOfBirth?: dayjs.Dayjs | null;
+  annualSalary?: number | null;
+  salaryCurrency?: FamilyMemberDTO['salaryCurrency'];
 }
 
 function AvatarPicker({ value, onChange }: { value?: string | null; onChange?: (v: string) => void }) {
@@ -61,14 +66,25 @@ export function MemberFormModal({ open, onClose, member }: MemberFormModalProps)
         firstName: member.firstName,
         lastName: member.lastName,
         avatar: member.avatar,
+        dateOfBirth: member.dateOfBirth ? dayjs(member.dateOfBirth) : null,
+        annualSalary: member.annualSalaryCents != null ? member.annualSalaryCents / 100 : null,
+        salaryCurrency: member.salaryCurrency ?? 'EUR',
       });
     } else {
       form.resetFields();
+      form.setFieldsValue({ salaryCurrency: 'EUR' });
     }
   }, [open, member, form]);
 
   function handleSubmit(values: FormValues) {
-    const input = { ...values, avatar: values.avatar ?? null };
+    const input = {
+      firstName: values.firstName,
+      lastName: values.lastName,
+      avatar: values.avatar ?? null,
+      dateOfBirth: values.dateOfBirth ? values.dateOfBirth.format('YYYY-MM-DD') : null,
+      annualSalaryCents: values.annualSalary != null ? Math.round(values.annualSalary * 100) : null,
+      salaryCurrency: values.annualSalary != null ? (values.salaryCurrency ?? 'EUR') : null,
+    };
     if (isEditing) {
       updateMutation.mutate({ id: member!.id, input }, { onSuccess: onClose });
     } else {
@@ -84,6 +100,7 @@ export function MemberFormModal({ open, onClose, member }: MemberFormModalProps)
       onOk={() => form.submit()}
       okButtonProps={{ loading: isPending }}
       destroyOnClose
+      width={520}
     >
       <Form<FormValues> form={form} layout="vertical" onFinish={handleSubmit}>
         <Form.Item name="firstName" label="Prénom" rules={[{ required: true }]}>
@@ -91,6 +108,19 @@ export function MemberFormModal({ open, onClose, member }: MemberFormModalProps)
         </Form.Item>
         <Form.Item name="lastName" label="Nom" rules={[{ required: true }]}>
           <Input />
+        </Form.Item>
+        <Form.Item name="dateOfBirth" label="Date de naissance">
+          <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
+        </Form.Item>
+        <Form.Item label="Salaire annuel brut">
+          <Space.Compact style={{ width: '100%' }}>
+            <Form.Item name="annualSalary" noStyle>
+              <InputNumber<number> style={{ width: '70%' }} min={0} step={1000} precision={0} />
+            </Form.Item>
+            <Form.Item name="salaryCurrency" noStyle>
+              <Select style={{ width: '30%' }} options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
+            </Form.Item>
+          </Space.Compact>
         </Form.Item>
         <Form.Item name="avatar" label="Avatar">
           <AvatarPicker />

@@ -7,6 +7,8 @@ import {
   SettingOutlined,
   LogoutOutlined,
   MoreOutlined,
+  PieChartOutlined,
+  FundProjectionScreenOutlined,
 } from '@ant-design/icons';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -18,7 +20,9 @@ const { Sider, Content } = Layout;
 
 const NAV_ITEMS: MenuProps['items'] = [
   { key: '/', icon: <WalletOutlined />, label: <Link to="/">Patrimoine</Link> },
+  { key: '/budget', icon: <PieChartOutlined />, label: <Link to="/budget">Budget</Link> },
   { key: '/liabilities', icon: <BankOutlined />, label: <Link to="/liabilities">Crédits</Link> },
+  { key: '/plan', icon: <FundProjectionScreenOutlined />, label: <Link to="/plan">Plan</Link> },
   { key: '/family', icon: <TeamOutlined />, label: <Link to="/family">Famille</Link> },
   { key: '/settings', icon: <SettingOutlined />, label: <Link to="/settings">Paramètres</Link> },
 ];

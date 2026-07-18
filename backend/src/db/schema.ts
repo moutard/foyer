@@ -28,6 +28,9 @@ export const familyMembers = sqliteTable('family_members', {
   firstName: text('first_name').notNull(),
   lastName: text('last_name').notNull(),
   avatar: text('avatar'),
+  dateOfBirth: text('date_of_birth'),
+  annualSalaryCents: integer('annual_salary_cents'),
+  salaryCurrency: text('salary_currency', { enum: CURRENCY_ENUM }),
   createdAt: integer('created_at', { mode: 'timestamp' })
     .notNull()
     .default(sql`(unixepoch())`),
@@ -139,6 +142,136 @@ export const settings = sqliteTable('settings', {
   id: integer('id').primaryKey(),
   displayCurrency: text('display_currency', { enum: CURRENCY_ENUM }).notNull().default('EUR'),
   lastExchangeRateRefreshAt: integer('last_exchange_rate_refresh_at', { mode: 'timestamp' }),
+});
+
+export const BUDGET_RECURRENCE_ENUM = ['monthly', 'annual'] as const;
+export const BUDGET_ICON_ENUM = [
+  'home',
+  'bank',
+  'shopping',
+  'education',
+  'withdrawals',
+  'food',
+  'care',
+  'transport',
+  'health',
+  'other',
+] as const;
+
+export const budgetCategories = sqliteTable('budget_categories', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  iconKey: text('icon_key', { enum: BUDGET_ICON_ENUM }).notNull().default('other'),
+  color: text('color').notNull(),
+  sortOrder: integer('sort_order').notNull().default(0),
+  archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
+  ...timestamps,
+});
+
+export const budgetLines = sqliteTable('budget_lines', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  categoryId: integer('category_id')
+    .notNull()
+    .references(() => budgetCategories.id, { onDelete: 'cascade' }),
+  label: text('label'),
+  amountCents: integer('amount_cents').notNull(),
+  currency: text('currency', { enum: CURRENCY_ENUM }).notNull(),
+  recurrence: text('recurrence', { enum: BUDGET_RECURRENCE_ENUM }).notNull().default('monthly'),
+  notes: text('notes'),
+  ...timestamps,
+});
+
+export const SCENARIO_BALANCE_KIND_ENUM = [
+  'cash',
+  'investments',
+  'real_estate',
+  'pension',
+  'other_asset',
+  'mortgage',
+] as const;
+
+export const SCENARIO_EVENT_TYPE_ENUM = [
+  'buy_home',
+  'retire',
+  'stop_working',
+  'one_time_expense',
+  'one_time_income',
+  'spending_change',
+] as const;
+
+export const scenarios = sqliteTable('scenarios', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  /** Free-text description of what this scenario tests (e.g. "achat 2029, apport 30%"). */
+  hypothesis: text('hypothesis'),
+  isBaseline: integer('is_baseline', { mode: 'boolean' }).notNull().default(false),
+  seededAt: integer('seeded_at', { mode: 'timestamp' })
+    .notNull()
+    .default(sql`(unixepoch())`),
+  seededAnnualSpendingCents: integer('seeded_annual_spending_cents').notNull().default(0),
+  ...timestamps,
+});
+
+export const scenarioAssumptions = sqliteTable('scenario_assumptions', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  scenarioId: integer('scenario_id')
+    .notNull()
+    .unique()
+    .references(() => scenarios.id, { onDelete: 'cascade' }),
+  inflationBps: integer('inflation_bps').notNull().default(200),
+  salaryGrowthBps: integer('salary_growth_bps').notNull().default(200),
+  investmentReturnBps: integer('investment_return_bps').notNull().default(700),
+  cashReturnBps: integer('cash_return_bps').notNull().default(200),
+  annualInvestmentContributionCents: integer('annual_investment_contribution_cents').notNull().default(0),
+  retirementAge: integer('retirement_age').notNull().default(65),
+  retirementSpendingCents: integer('retirement_spending_cents'),
+  projectionEndAge: integer('projection_end_age').notNull().default(95),
+  /** Null means use seededAnnualSpendingCents from the scenario. */
+  annualSpendingCents: integer('annual_spending_cents'),
+  displayCurrency: text('display_currency', { enum: CURRENCY_ENUM }).notNull().default('EUR'),
+});
+
+export const scenarioMembers = sqliteTable('scenario_members', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  scenarioId: integer('scenario_id')
+    .notNull()
+    .references(() => scenarios.id, { onDelete: 'cascade' }),
+  familyMemberId: integer('family_member_id').references(() => familyMembers.id, {
+    onDelete: 'set null',
+  }),
+  firstName: text('first_name').notNull(),
+  lastName: text('last_name').notNull(),
+  dateOfBirth: text('date_of_birth'),
+  annualSalaryCents: integer('annual_salary_cents'),
+  salaryCurrency: text('salary_currency', { enum: CURRENCY_ENUM }),
+});
+
+export const scenarioBalances = sqliteTable('scenario_balances', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  scenarioId: integer('scenario_id')
+    .notNull()
+    .references(() => scenarios.id, { onDelete: 'cascade' }),
+  kind: text('kind', { enum: SCENARIO_BALANCE_KIND_ENUM }).notNull(),
+  name: text('name').notNull(),
+  /** Asset value or mortgage outstanding balance, in cents. */
+  amountCents: integer('amount_cents').notNull(),
+  currency: text('currency', { enum: CURRENCY_ENUM }).notNull(),
+  /** Mortgage metadata JSON: interestRateBps, termMonths, startDate, originalAmountCents. */
+  metadataJson: text('metadata_json'),
+});
+
+export const scenarioEvents = sqliteTable('scenario_events', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  scenarioId: integer('scenario_id')
+    .notNull()
+    .references(() => scenarios.id, { onDelete: 'cascade' }),
+  type: text('type', { enum: SCENARIO_EVENT_TYPE_ENUM }).notNull(),
+  /** Calendar year when the event occurs. */
+  year: integer('year').notNull(),
+  label: text('label'),
+  /** Event-specific payload JSON. */
+  payloadJson: text('payload_json').notNull().default('{}'),
+  ...timestamps,
 });
 
 export const CHAT_ROLE_ENUM = ['user', 'assistant'] as const;

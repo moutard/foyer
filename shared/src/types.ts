@@ -52,6 +52,10 @@ export interface FamilyMemberDTO {
   firstName: string;
   lastName: string;
   avatar: string | null;
+  /** ISO date `YYYY-MM-DD`, null when unknown. */
+  dateOfBirth: string | null;
+  annualSalaryCents: number | null;
+  salaryCurrency: Currency | null;
   hasLogin: boolean;
   createdAt: string;
 }
@@ -60,12 +64,18 @@ export interface CreateFamilyMemberInput {
   firstName: string;
   lastName: string;
   avatar?: string | null;
+  dateOfBirth?: string | null;
+  annualSalaryCents?: number | null;
+  salaryCurrency?: Currency | null;
 }
 
 export interface UpdateFamilyMemberInput {
   firstName?: string;
   lastName?: string;
   avatar?: string | null;
+  dateOfBirth?: string | null;
+  annualSalaryCents?: number | null;
+  salaryCurrency?: Currency | null;
 }
 
 export interface AttachCredentialsInput {
@@ -402,6 +412,351 @@ export interface AssistantStatusDTO {
   modelReady: boolean;
   /** models currently installed in Ollama */
   installedModels: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Budget
+// ---------------------------------------------------------------------------
+
+export type BudgetRecurrence = 'monthly' | 'annual';
+
+export type BudgetIconKey =
+  | 'home'
+  | 'bank'
+  | 'shopping'
+  | 'education'
+  | 'withdrawals'
+  | 'food'
+  | 'care'
+  | 'transport'
+  | 'health'
+  | 'other';
+
+export const BUDGET_ICON_KEYS: BudgetIconKey[] = [
+  'home',
+  'bank',
+  'shopping',
+  'education',
+  'withdrawals',
+  'food',
+  'care',
+  'transport',
+  'health',
+  'other',
+];
+
+export interface BudgetLineDTO {
+  id: number;
+  categoryId: number;
+  label: string | null;
+  amountCents: number;
+  currency: Currency;
+  recurrence: BudgetRecurrence;
+  notes: string | null;
+  /** Amount converted to monthly cents in display currency. */
+  monthlyAmountCents: number;
+  /** Amount converted to annual cents in display currency. */
+  annualAmountCents: number;
+}
+
+export interface BudgetCategoryDTO {
+  id: number;
+  name: string;
+  iconKey: BudgetIconKey;
+  color: string;
+  sortOrder: number;
+  lines: BudgetLineDTO[];
+  monthlyTotalCents: number;
+  annualTotalCents: number;
+  pctOfTotal: number;
+}
+
+export interface BudgetDTO {
+  displayCurrency: Currency;
+  categories: BudgetCategoryDTO[];
+  monthlyTotalCents: number;
+  annualTotalCents: number;
+}
+
+export interface CreateBudgetCategoryInput {
+  name: string;
+  iconKey?: BudgetIconKey;
+  color?: string;
+}
+
+export interface UpdateBudgetCategoryInput {
+  name?: string;
+  iconKey?: BudgetIconKey;
+  color?: string;
+  sortOrder?: number;
+}
+
+export interface CreateBudgetLineInput {
+  categoryId: number;
+  label?: string | null;
+  amountCents: number;
+  currency: Currency;
+  recurrence?: BudgetRecurrence;
+  notes?: string | null;
+}
+
+export interface UpdateBudgetLineInput {
+  categoryId?: number;
+  label?: string | null;
+  amountCents?: number;
+  currency?: Currency;
+  recurrence?: BudgetRecurrence;
+  notes?: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Plan / scenarios
+// ---------------------------------------------------------------------------
+
+export type ScenarioBalanceKind =
+  | 'cash'
+  | 'investments'
+  | 'real_estate'
+  | 'pension'
+  | 'other_asset'
+  | 'mortgage';
+
+export type ScenarioEventType =
+  | 'buy_home'
+  | 'retire'
+  | 'stop_working'
+  | 'one_time_expense'
+  | 'one_time_income'
+  | 'spending_change';
+
+export const SCENARIO_EVENT_TYPES: ScenarioEventType[] = [
+  'buy_home',
+  'retire',
+  'stop_working',
+  'one_time_expense',
+  'one_time_income',
+  'spending_change',
+];
+
+export interface ScenarioMemberDTO {
+  id: number;
+  familyMemberId: number | null;
+  firstName: string;
+  lastName: string;
+  dateOfBirth: string | null;
+  annualSalaryCents: number | null;
+  salaryCurrency: Currency | null;
+}
+
+export interface ScenarioBalanceDTO {
+  id: number;
+  kind: ScenarioBalanceKind;
+  name: string;
+  amountCents: number;
+  currency: Currency;
+  metadata: Record<string, unknown> | null;
+}
+
+export interface BuyHomePayload {
+  purchasePriceCents: number;
+  depositPctBps: number;
+  interestRateBps: number;
+  termMonths: number;
+  /** Optional label for the property. */
+  name?: string;
+}
+
+export interface StopWorkingPayload {
+  /** Scenario member id; omit to stop all working members. */
+  scenarioMemberId?: number;
+}
+
+export interface OneTimeCashflowPayload {
+  amountCents: number;
+  /** Prefer drawing from / adding to cash vs investments. */
+  source?: 'cash' | 'investments';
+}
+
+export interface SpendingChangePayload {
+  /** Absolute annual spending override from this year onward (display currency). */
+  annualSpendingCents?: number;
+  /** Or a relative change in basis points applied to current spending. */
+  changeBps?: number;
+}
+
+export type ScenarioEventPayload =
+  | BuyHomePayload
+  | StopWorkingPayload
+  | OneTimeCashflowPayload
+  | SpendingChangePayload
+  | Record<string, never>;
+
+export interface ScenarioEventDTO {
+  id: number;
+  type: ScenarioEventType;
+  year: number;
+  label: string | null;
+  payload: ScenarioEventPayload;
+}
+
+export interface ScenarioAssumptionsDTO {
+  inflationBps: number;
+  salaryGrowthBps: number;
+  investmentReturnBps: number;
+  cashReturnBps: number;
+  annualInvestmentContributionCents: number;
+  retirementAge: number;
+  retirementSpendingCents: number | null;
+  projectionEndAge: number;
+  /** Null means use seeded annual spending from budget. */
+  annualSpendingCents: number | null;
+  displayCurrency: Currency;
+}
+
+export interface ScenarioDTO {
+  id: number;
+  name: string;
+  /** What this scenario is testing — free-text hypothesis. */
+  hypothesis: string | null;
+  isBaseline: boolean;
+  seededAt: string;
+  seededAnnualSpendingCents: number;
+  assumptions: ScenarioAssumptionsDTO;
+  members: ScenarioMemberDTO[];
+  balances: ScenarioBalanceDTO[];
+  events: ScenarioEventDTO[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ScenarioSummaryDTO {
+  id: number;
+  name: string;
+  hypothesis: string | null;
+  isBaseline: boolean;
+  seededAt: string;
+  updatedAt: string;
+  eventCount: number;
+  /** Compact assumption snapshot for list/compare UI. */
+  assumptionSummary: ScenarioAssumptionSummaryDTO;
+}
+
+export interface ScenarioAssumptionSummaryDTO {
+  inflationBps: number;
+  salaryGrowthBps: number;
+  investmentReturnBps: number;
+  cashReturnBps: number;
+  retirementAge: number;
+  annualSpendingCents: number | null;
+  seededAnnualSpendingCents: number;
+  eventLabels: string[];
+}
+
+export interface DuplicateScenarioInput {
+  name: string;
+  hypothesis?: string | null;
+}
+
+export interface UpdateScenarioMetaInput {
+  name?: string;
+  hypothesis?: string | null;
+}
+
+export interface UpdateScenarioAssumptionsInput {
+  inflationBps?: number;
+  salaryGrowthBps?: number;
+  investmentReturnBps?: number;
+  cashReturnBps?: number;
+  annualInvestmentContributionCents?: number;
+  retirementAge?: number;
+  retirementSpendingCents?: number | null;
+  projectionEndAge?: number;
+  annualSpendingCents?: number | null;
+}
+
+export interface CreateScenarioEventInput {
+  type: ScenarioEventType;
+  year: number;
+  label?: string | null;
+  payload?: ScenarioEventPayload;
+}
+
+export interface UpdateScenarioEventInput {
+  type?: ScenarioEventType;
+  year?: number;
+  label?: string | null;
+  payload?: ScenarioEventPayload;
+}
+
+export type ProjectionLineItemKind =
+  | 'salary'
+  | 'spending'
+  | 'investment_contribution'
+  | 'cash_growth'
+  | 'investment_growth'
+  | 'real_estate_growth'
+  | 'mortgage_payment'
+  | 'mortgage_interest'
+  | 'event'
+  | 'transfer'
+  | 'other';
+
+export interface ProjectionLineItemDTO {
+  kind: ProjectionLineItemKind;
+  label: string;
+  amountCents: number;
+}
+
+export interface ProjectionYearDTO {
+  year: number;
+  age: number;
+  /** Balances below are in today's purchasing power (deflated by inflation). */
+  cashCents: number;
+  investmentsCents: number;
+  realEstateCents: number;
+  pensionCents: number;
+  otherAssetsCents: number;
+  mortgageBalanceCents: number;
+  liquidAssetsCents: number;
+  netWorthCents: number;
+  /** Nominal net worth in that year's euros (before inflation deflation). */
+  netWorthNominalCents: number;
+  /** Income/spending line items remain in that year's nominal euros. */
+  incomeCents: number;
+  spendingCents: number;
+  lineItems: ProjectionLineItemDTO[];
+}
+
+export interface ProjectionSummaryDTO {
+  retirementYear: number | null;
+  homePurchaseYear: number | null;
+  ranOutOfLiquidAssets: boolean;
+  firstInsolvencyYear: number | null;
+
+  /** Today's euros (inflation-adjusted). */
+  netWorthAtRetirementCents: number | null;
+  liquidAssetsAfterHomePurchaseCents: number | null;
+  mortgageBalanceAtEndCents: number;
+  portfolioAtEndCents: number;
+  netWorthAtEndCents: number;
+  totalInterestPaidCents: number;
+  minCashCents: number;
+
+  /** Nominal euros (that year's money). */
+  netWorthAtRetirementNominalCents: number | null;
+  liquidAssetsAfterHomePurchaseNominalCents: number | null;
+  mortgageBalanceAtEndNominalCents: number;
+  portfolioAtEndNominalCents: number;
+  netWorthAtEndNominalCents: number;
+  totalInterestPaidNominalCents: number;
+  minCashNominalCents: number;
+}
+
+export interface ProjectionDTO {
+  scenarioId: number;
+  currency: Currency;
+  years: ProjectionYearDTO[];
+  summary: ProjectionSummaryDTO;
 }
 
 // ---------------------------------------------------------------------------

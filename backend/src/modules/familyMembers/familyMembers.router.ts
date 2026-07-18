@@ -1,11 +1,17 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { AVATAR_KEYS } from '@finance/shared';
+import type { CreateFamilyMemberInput, Currency, UpdateFamilyMemberInput } from '@finance/shared';
+import { AVATAR_KEYS, CURRENCIES } from '@finance/shared';
 import { requireAuth } from '../../middleware/requireAuth';
 import { asyncHandler } from '../../utils/asyncHandler';
 import * as familyMembersService from './familyMembers.service';
 
 const avatarSchema = z.enum(AVATAR_KEYS).nullish();
+const isoDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD')
+  .nullish();
+const currencySchema = z.enum(CURRENCIES as [Currency, ...Currency[]]).nullish();
 
 export const familyMembersRouter = Router();
 familyMembersRouter.use(requireAuth);
@@ -21,12 +27,15 @@ const createSchema = z.object({
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   avatar: avatarSchema,
+  dateOfBirth: isoDateSchema,
+  annualSalaryCents: z.number().int().nonnegative().nullish(),
+  salaryCurrency: currencySchema,
 });
 
 familyMembersRouter.post(
   '/',
   asyncHandler(async (req, res) => {
-    const input = createSchema.parse(req.body);
+    const input = createSchema.parse(req.body) as CreateFamilyMemberInput;
     res.status(201).json(familyMembersService.createFamilyMember(input));
   }),
 );
@@ -35,12 +44,15 @@ const updateSchema = z.object({
   firstName: z.string().min(1).optional(),
   lastName: z.string().min(1).optional(),
   avatar: avatarSchema,
+  dateOfBirth: isoDateSchema,
+  annualSalaryCents: z.number().int().nonnegative().nullish(),
+  salaryCurrency: currencySchema,
 });
 
 familyMembersRouter.patch(
   '/:id',
   asyncHandler(async (req, res) => {
-    const input = updateSchema.parse(req.body);
+    const input = updateSchema.parse(req.body) as UpdateFamilyMemberInput;
     res.json(familyMembersService.updateFamilyMember(Number(req.params.id), input));
   }),
 );

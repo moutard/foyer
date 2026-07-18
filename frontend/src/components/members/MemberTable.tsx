@@ -3,12 +3,26 @@ import type { MenuProps } from 'antd';
 import { MoreOutlined } from '@ant-design/icons';
 import type { FamilyMemberDTO } from '@finance/shared';
 import { MemberAvatar } from '../common/MemberAvatar';
+import { MoneyValue } from '../common/MoneyValue';
 
 interface MemberTableProps {
   members: FamilyMemberDTO[];
   onEdit: (member: FamilyMemberDTO) => void;
   onDelete: (member: FamilyMemberDTO) => void;
   onAttachCredentials: (member: FamilyMemberDTO) => void;
+}
+
+function ageFromDob(dateOfBirth: string | null, asOf = new Date()): number | null {
+  if (!dateOfBirth) {
+    return null;
+  }
+  const dob = new Date(dateOfBirth);
+  let age = asOf.getFullYear() - dob.getFullYear();
+  const monthDiff = asOf.getMonth() - dob.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && asOf.getDate() < dob.getDate())) {
+    age -= 1;
+  }
+  return age;
 }
 
 export function MemberTable({ members, onEdit, onDelete, onAttachCredentials }: MemberTableProps) {
@@ -29,6 +43,24 @@ export function MemberTable({ members, onEdit, onDelete, onAttachCredentials }: 
           ),
         },
         { title: 'Nom', dataIndex: 'lastName' },
+        {
+          title: 'Âge',
+          key: 'age',
+          render: (_, member) => {
+            const age = ageFromDob(member.dateOfBirth);
+            return age != null ? `${age} ans` : '—';
+          },
+        },
+        {
+          title: 'Salaire annuel',
+          key: 'salary',
+          render: (_, member) =>
+            member.annualSalaryCents != null && member.salaryCurrency ? (
+              <MoneyValue cents={member.annualSalaryCents} currency={member.salaryCurrency} />
+            ) : (
+              '—'
+            ),
+        },
         {
           title: 'Accès',
           dataIndex: 'hasLogin',

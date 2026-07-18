@@ -11,6 +11,9 @@ function toDTO(member: typeof familyMembers.$inferSelect, hasLogin: boolean): Fa
     firstName: member.firstName,
     lastName: member.lastName,
     avatar: member.avatar,
+    dateOfBirth: member.dateOfBirth,
+    annualSalaryCents: member.annualSalaryCents,
+    salaryCurrency: member.salaryCurrency,
     hasLogin,
     createdAt: member.createdAt.toISOString(),
   };
