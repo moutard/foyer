@@ -1,18 +1,19 @@
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Card, Typography, Button, Spin, Space, Progress, Row, Col, Statistic, Tag, Alert, Empty } from 'antd';
+import { Card, Typography, Button, Space, Progress, Row, Col, Statistic, Alert, Empty, Spin } from 'antd';
 import { ArrowLeftOutlined, EditOutlined } from '@ant-design/icons';
 import { Line } from '@ant-design/plots';
 import dayjs from 'dayjs';
-import 'dayjs/locale/fr';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import type { AmortizationDTO } from '@finance/shared';
 import { useLiability, useLiabilityAmortization, useDeleteLiability } from '../api/liabilities';
 import { useAssets } from '../api/assets';
 import { LiabilityFormModal } from '../components/liabilities/LiabilityFormModal';
+import { LiabilityKindTag } from '../components/liabilities/LiabilityKindTag';
+import { TypeTag } from '../components/common/TypeTag';
 import { MoneyValue, formatMoney } from '../components/common/MoneyValue';
-import { SEQUENTIAL_BRAND, CHART_INK, CHART_GRID } from '../theme/chartColors';
-
-dayjs.locale('fr');
+import { useChartPalette } from '../theme/chartColors';
 
 function StatCard({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -26,6 +27,7 @@ function StatCard({ label, children }: { label: string; children: React.ReactNod
 }
 
 export function LiabilityDetailPage() {
+  const { t } = useTranslation();
   const { id } = useParams();
   const liabilityId = Number(id);
   const navigate = useNavigate();
@@ -48,7 +50,7 @@ export function LiabilityDetailPage() {
   return (
     <Space direction="vertical" size={24} style={{ width: '100%' }}>
       <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)} type="text">
-        Retour
+        {t('common.back')}
       </Button>
 
       <Card
@@ -57,32 +59,41 @@ export function LiabilityDetailPage() {
             <Typography.Title level={4} style={{ margin: 0 }}>
               {liability.name}
             </Typography.Title>
-            <Tag color={liability.kind === 'mortgage' ? '#4a3aa7' : '#898781'}>
-              {liability.kind === 'mortgage' ? 'Crédit immobilier' : 'Autre'}
-            </Tag>
-            {liability.linkedAssetName && <Tag>{liability.linkedAssetName}</Tag>}
+            <LiabilityKindTag kind={liability.kind} />
+            <TypeTag>
+              {liability.repaymentType === 'fixed_due_date'
+                ? t('liabilities.fixedDueDate')
+                : t('liabilities.amortising')}
+            </TypeTag>
+            {liability.linkedAssetName && <TypeTag>{liability.linkedAssetName}</TypeTag>}
           </Space>
         }
         extra={
           <Button icon={<EditOutlined />} onClick={() => setEditOpen(true)}>
-            Modifier
+            {t('common.edit')}
           </Button>
         }
       >
         {amortization ? (
-          <LoanOverview amortization={amortization} />
+          <LoanOverview amortization={amortization} t={t} />
         ) : (
           <>
             <Typography.Title level={2} style={{ margin: 0 }}>
               <MoneyValue cents={liability.currentBalanceCents} currency={liability.currency} />
             </Typography.Title>
-            <Typography.Text type="secondary">Capital restant dû</Typography.Text>
-            <Alert
-              style={{ marginTop: 16 }}
-              type="info"
-              showIcon
-              message="Renseignez le montant initial, le taux d'intérêt, la durée et la date de début pour afficher le tableau d'amortissement."
-            />
+            <Typography.Text type="secondary">{t('liabilities.remainingCapital')}</Typography.Text>
+            {liability.repaymentType === 'fixed_due_date' && liability.dueDate ? (
+              <Typography.Paragraph style={{ marginTop: 12, marginBottom: 0 }}>
+                {t('liabilities.dueOn', { date: dayjs(liability.dueDate).format('LL') })}
+              </Typography.Paragraph>
+            ) : (
+              <Alert
+                style={{ marginTop: 16 }}
+                type="info"
+                showIcon
+                message={t('liabilities.amortizationMissing')}
+              />
+            )}
           </>
         )}
       </Card>
@@ -96,13 +107,13 @@ export function LiabilityDetailPage() {
 
       <Card size="small" style={{ borderColor: '#ffccc7' }}>
         <Space style={{ justifyContent: 'space-between', width: '100%' }}>
-          <Typography.Text type="secondary">Supprimer définitivement ce crédit</Typography.Text>
+          <Typography.Text type="secondary">{t('liabilities.deletePermanently')}</Typography.Text>
           <Button
             danger
             loading={deleteMutation.isPending}
-            onClick={() => deleteMutation.mutate(liability.id, { onSuccess: () => navigate('/liabilities') })}
+            onClick={() => deleteMutation.mutate(liability.id, { onSuccess: () => navigate('/') })}
           >
-            Supprimer
+            {t('common.delete')}
           </Button>
         </Space>
       </Card>
@@ -110,7 +121,8 @@ export function LiabilityDetailPage() {
   );
 }
 
-function LoanOverview({ amortization }: { amortization: AmortizationDTO }) {
+function LoanOverview({ amortization, t }: { amortization: AmortizationDTO; t: TFunction }) {
+  const { sequential, chartInk, chartGrid } = useChartPalette();
   const chartData = amortization.schedule.map((point) => ({
     date: new Date(point.date),
     value: point.outstandingCapitalCents / 100,
@@ -123,18 +135,16 @@ function LoanOverview({ amortization }: { amortization: AmortizationDTO }) {
           <MoneyValue cents={amortization.outstandingCapitalCents} currency={amortization.currency} />
         </Typography.Title>
         <Space align="center" size={10} style={{ marginTop: 4 }}>
-          <Typography.Text type="secondary">Vous avez remboursé</Typography.Text>
           <Progress
             type="circle"
             size={20}
             percent={Math.round(amortization.repaidPct * 100)}
             showInfo={false}
-            strokeColor={SEQUENTIAL_BRAND}
+            strokeColor={sequential}
           />
-          <Typography.Text strong style={{ color: SEQUENTIAL_BRAND }}>
-            {(amortization.repaidPct * 100).toFixed(2)}%
+          <Typography.Text type="secondary">
+            {t('liabilities.repaidProgress', { pct: (amortization.repaidPct * 100).toFixed(2) })}
           </Typography.Text>
-          <Typography.Text type="secondary">de votre crédit</Typography.Text>
         </Space>
       </div>
 
@@ -146,19 +156,19 @@ function LoanOverview({ amortization }: { amortization: AmortizationDTO }) {
           shapeField="smooth"
           height={260}
           scale={{ x: { type: 'time' } }}
-          style={{ lineWidth: 2, stroke: SEQUENTIAL_BRAND }}
-          area={{ style: { fillOpacity: 0.08, fill: SEQUENTIAL_BRAND } }}
+          style={{ lineWidth: 2, stroke: sequential }}
+          area={{ style: { fillOpacity: 0.08, fill: sequential } }}
           axis={{
             y: {
               labelFormatter: (v: number) => formatMoney(v * 100, amortization.currency),
-              labelFill: CHART_INK,
-              gridStroke: CHART_GRID,
+              labelFill: chartInk,
+              gridStroke: chartGrid,
             },
             x: {
               size: 32,
               tickCount: 6,
-              labelFill: CHART_INK,
-              lineStroke: CHART_GRID,
+              labelFill: chartInk,
+              lineStroke: chartGrid,
               labelAutoRotate: false,
               labelFormatter: (d: Date | string | number) => dayjs(d).format('MMM YYYY'),
             },
@@ -167,37 +177,37 @@ function LoanOverview({ amortization }: { amortization: AmortizationDTO }) {
             title: (d: { date: Date }) => dayjs(d.date).format('MMM YYYY'),
             items: [
               (d: { value: number }) => ({
-                name: 'Capital restant dû',
+                name: t('liabilities.remainingCapital'),
                 value: formatMoney(d.value * 100, amortization.currency),
               }),
             ],
           }}
         />
       ) : (
-        <Empty description="Pas de tableau d'amortissement" />
+        <Empty description={t('liabilities.noSchedule')} />
       )}
 
       <Row gutter={[16, 16]}>
         <Col xs={12} md={8} lg={5}>
-          <StatCard label="Taux d'intérêt">{(amortization.interestRateBps / 100).toFixed(2)}%</StatCard>
+          <StatCard label={t('liabilities.interestRate')}>{(amortization.interestRateBps / 100).toFixed(2)}%</StatCard>
         </Col>
         <Col xs={12} md={8} lg={5}>
-          <StatCard label="Mensualité">
+          <StatCard label={t('liabilities.monthlyPayment')}>
             <MoneyValue cents={amortization.monthlyPaymentCents} currency={amortization.currency} />
           </StatCard>
         </Col>
         <Col xs={12} md={8} lg={5}>
-          <StatCard label="Coût total">
+          <StatCard label={t('liabilities.totalCost')}>
             <MoneyValue cents={amortization.totalCostCents} currency={amortization.currency} />
           </StatCard>
         </Col>
         <Col xs={12} md={8} lg={5}>
-          <StatCard label="Capital remboursé">
+          <StatCard label={t('liabilities.capitalRepaid')}>
             <MoneyValue cents={amortization.reimbursedCapitalCents} currency={amortization.currency} />
           </StatCard>
         </Col>
         <Col xs={12} md={8} lg={4}>
-          <StatCard label="Capital restant dû">
+          <StatCard label={t('liabilities.remainingCapital')}>
             <MoneyValue cents={amortization.outstandingCapitalCents} currency={amortization.currency} />
           </StatCard>
         </Col>
@@ -205,11 +215,11 @@ function LoanOverview({ amortization }: { amortization: AmortizationDTO }) {
 
       <Row gutter={[16, 16]}>
         <Col xs={24} md={12}>
-          <Card size="small" title="Prochaine mensualité">
+          <Card size="small" title={t('liabilities.nextPayment')}>
             <Row gutter={16}>
               <Col span={8}>
                 <Statistic
-                  title="Capital"
+                  title={t('liabilities.capital')}
                   value={amortization.monthlyCapitalCents / 100}
                   precision={0}
                   suffix={amortization.currency === 'EUR' ? '€' : ''}
@@ -217,7 +227,7 @@ function LoanOverview({ amortization }: { amortization: AmortizationDTO }) {
               </Col>
               <Col span={8}>
                 <Statistic
-                  title="Intérêts"
+                  title={t('liabilities.interest')}
                   value={amortization.monthlyInterestCents / 100}
                   precision={0}
                   suffix={amortization.currency === 'EUR' ? '€' : ''}
@@ -225,7 +235,7 @@ function LoanOverview({ amortization }: { amortization: AmortizationDTO }) {
               </Col>
               <Col span={8}>
                 <Statistic
-                  title="Intérêts totaux"
+                  title={t('liabilities.totalInterest')}
                   value={amortization.totalInterestCents / 100}
                   precision={0}
                   suffix={amortization.currency === 'EUR' ? '€' : ''}
@@ -235,16 +245,19 @@ function LoanOverview({ amortization }: { amortization: AmortizationDTO }) {
           </Card>
         </Col>
         <Col xs={24} md={12}>
-          <Card size="small" title="Échéancier">
+          <Card size="small" title={t('liabilities.schedule')}>
             <Row gutter={16}>
               <Col span={8}>
-                <Statistic title="Mois payés" value={amortization.paidMonths} />
+                <Statistic title={t('liabilities.monthsPaid')} value={amortization.paidMonths} />
               </Col>
               <Col span={8}>
-                <Statistic title="Mois restants" value={amortization.remainingMonths} />
+                <Statistic title={t('liabilities.monthsLeft')} value={amortization.remainingMonths} />
               </Col>
               <Col span={8}>
-                <Statistic title="Dernière échéance" value={dayjs(amortization.lastPaymentDate).format('MMM YYYY')} />
+                <Statistic
+                  title={t('liabilities.lastPayment')}
+                  value={dayjs(amortization.lastPaymentDate).format('MMM YYYY')}
+                />
               </Col>
             </Row>
           </Card>

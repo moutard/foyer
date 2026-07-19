@@ -11,6 +11,7 @@ import {
   MedicineBoxOutlined,
   AppstoreOutlined,
 } from '@ant-design/icons';
+import type { TFunction } from 'i18next';
 import type { BudgetIconKey } from '@finance/shared';
 
 export const BUDGET_ICON_MAP: Record<BudgetIconKey, ReactNode> = {
@@ -26,15 +27,19 @@ export const BUDGET_ICON_MAP: Record<BudgetIconKey, ReactNode> = {
   other: <AppstoreOutlined />,
 };
 
-export const BUDGET_ICON_OPTIONS: Array<{ value: BudgetIconKey; label: string }> = [
-  { value: 'home', label: 'Maison' },
-  { value: 'bank', label: 'Banque' },
-  { value: 'shopping', label: 'Shopping' },
-  { value: 'education', label: 'Éducation' },
-  { value: 'withdrawals', label: 'Retraits' },
-  { value: 'food', label: 'Alimentation' },
-  { value: 'care', label: 'Soins' },
-  { value: 'transport', label: 'Transport' },
-  { value: 'health', label: 'Santé' },
-  { value: 'other', label: 'Autre' },
+const BUDGET_ICON_KEYS: BudgetIconKey[] = [
+  'home',
+  'bank',
+  'shopping',
+  'education',
+  'withdrawals',
+  'food',
+  'care',
+  'transport',
+  'health',
+  'other',
 ];
+
+export function getBudgetIconOptions(t: TFunction): Array<{ value: BudgetIconKey; label: string }> {
+  return BUDGET_ICON_KEYS.map((key) => ({ value: key, label: t(`budget.icons.${key}`) }));
+}

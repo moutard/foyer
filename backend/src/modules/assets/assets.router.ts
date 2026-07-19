@@ -21,6 +21,8 @@ const createSchema = z.object({
   quantity: z.string().nullish(),
   unitPriceCents: z.number().int().nullish(),
   currentValueCents: z.number().int().nullish(),
+  envelope: z.string().nullish(),
+  isin: z.string().nullish(),
   notes: z.string().nullish(),
   owners: z.array(ownerSchema),
 });
@@ -30,6 +32,8 @@ const updateSchema = z.object({
   quantity: z.string().nullish(),
   unitPriceCents: z.number().int().nullish(),
   currentValueCents: z.number().int().nullish(),
+  envelope: z.string().nullish(),
+  isin: z.string().nullish(),
   notes: z.string().nullish(),
   owners: z.array(ownerSchema).optional(),
 });

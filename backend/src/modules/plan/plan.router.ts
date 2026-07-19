@@ -39,6 +39,13 @@ planRouter.post(
   }),
 );
 
+planRouter.post(
+  '/onboarding/seed-timeline',
+  asyncHandler(async (_req, res) => {
+    res.json(planService.ensureOnboardingTimelineEvents());
+  }),
+);
+
 planRouter.get(
   '/compare',
   asyncHandler(async (req, res) => {
@@ -116,6 +123,7 @@ const assumptionsSchema = z.object({
   retirementSpendingCents: z.number().int().nonnegative().nullish(),
   projectionEndAge: z.number().int().min(50).max(120).optional(),
   annualSpendingCents: z.number().int().nonnegative().nullish(),
+  emergencyFundFloorCents: z.number().int().nonnegative().optional(),
 });
 
 planRouter.patch(
@@ -136,7 +144,10 @@ planRouter.get(
 const createEventSchema = z.object({
   type: eventTypeSchema,
   year: z.number().int().min(2000).max(2200),
+  title: z.string().nullish(),
   label: z.string().nullish(),
+  description: z.string().nullish(),
+  enabled: z.boolean().optional(),
   payload: z.record(z.unknown()).optional(),
 });
 
@@ -148,10 +159,21 @@ planRouter.post(
   }),
 );
 
+planRouter.post(
+  '/:scenarioId/events/preview',
+  asyncHandler(async (req, res) => {
+    const input = createEventSchema.parse(req.body) as CreateScenarioEventInput;
+    res.json(planService.previewEventImpact(Number(req.params.scenarioId), input));
+  }),
+);
+
 const updateEventSchema = z.object({
   type: eventTypeSchema.optional(),
   year: z.number().int().min(2000).max(2200).optional(),
+  title: z.string().nullish(),
   label: z.string().nullish(),
+  description: z.string().nullish(),
+  enabled: z.boolean().optional(),
   payload: z.record(z.unknown()).optional(),
 });
 
@@ -160,6 +182,15 @@ planRouter.patch(
   asyncHandler(async (req, res) => {
     const input = updateEventSchema.parse(req.body) as UpdateScenarioEventInput;
     res.json(planService.updateEvent(Number(req.params.scenarioId), Number(req.params.eventId), input));
+  }),
+);
+
+planRouter.post(
+  '/:scenarioId/events/:eventId/duplicate',
+  asyncHandler(async (req, res) => {
+    res
+      .status(201)
+      .json(planService.duplicateEvent(Number(req.params.scenarioId), Number(req.params.eventId)));
   }),
 );
 

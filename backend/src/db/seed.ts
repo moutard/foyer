@@ -75,6 +75,7 @@ function main() {
       name: 'Crédit immobilier - 22 Rue Manin',
       kind: 'mortgage',
       currency: 'EUR',
+      repaymentType: 'amortising',
       currentBalanceCents: 29500000,
       originalAmountCents: 35000000,
       interestRateBps: 320,

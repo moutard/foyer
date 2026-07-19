@@ -1,4 +1,5 @@
 import { Typography } from 'antd';
+import { useTranslation } from 'react-i18next';
 import type { Currency } from '@finance/shared';
 import { MoneyValue } from '../common/MoneyValue';
 
@@ -17,6 +18,7 @@ export function DualMoneyStatistic({
   nominalCents,
   currency,
 }: DualMoneyStatisticProps) {
+  const { t } = useTranslation();
   return (
     <div>
       <Typography.Text type="secondary" style={{ fontSize: 13 }}>
@@ -33,7 +35,7 @@ export function DualMoneyStatistic({
           </Typography.Title>
         )}
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          euro constant
+          {t('plan.euroConstant')}
         </Typography.Text>
       </div>
       <div style={{ marginTop: 8 }}>
@@ -45,7 +47,7 @@ export function DualMoneyStatistic({
           <Typography.Text>—</Typography.Text>
         )}
         <Typography.Text type="secondary" style={{ fontSize: 12, marginLeft: 6 }}>
-          nominal
+          {t('plan.nominal')}
         </Typography.Text>
       </div>
     </div>

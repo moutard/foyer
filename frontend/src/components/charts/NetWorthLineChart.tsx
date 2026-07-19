@@ -1,11 +1,9 @@
 import { Line } from '@ant-design/plots';
 import dayjs from 'dayjs';
-import 'dayjs/locale/fr';
+import { useTranslation } from 'react-i18next';
 import type { Currency, NetWorthHistoryPointDTO } from '@finance/shared';
-import { SEQUENTIAL_BRAND, CHART_INK, CHART_GRID } from '../../theme/chartColors';
+import { useChartPalette } from '../../theme/chartColors';
 import { formatMoney } from '../common/MoneyValue';
-
-dayjs.locale('fr');
 
 interface NetWorthLineChartProps {
   history: NetWorthHistoryPointDTO[];
@@ -13,6 +11,9 @@ interface NetWorthLineChartProps {
 }
 
 export function NetWorthLineChart({ history, currency }: NetWorthLineChartProps) {
+  const { t, i18n } = useTranslation();
+  const { sequential, chartInk, chartGrid } = useChartPalette();
+  const lng = i18n.language;
   const data = history.map((point) => ({
     date: new Date(point.date),
     value: point.totalNetWorthCents / 100,
@@ -26,26 +27,31 @@ export function NetWorthLineChart({ history, currency }: NetWorthLineChartProps)
       shapeField="smooth"
       height={280}
       scale={{ x: { type: 'time' } }}
-      style={{ lineWidth: 2, stroke: SEQUENTIAL_BRAND }}
-      area={{ style: { fillOpacity: 0.08, fill: SEQUENTIAL_BRAND } }}
+      style={{ lineWidth: 2, stroke: sequential }}
+      area={{ style: { fillOpacity: 0.08, fill: sequential } }}
       axis={{
         y: {
-          labelFormatter: (v: number) => formatMoney(v * 100, currency),
-          labelFill: CHART_INK,
-          gridStroke: CHART_GRID,
+          labelFormatter: (v: number) => formatMoney(v * 100, currency, lng),
+          labelFill: chartInk,
+          gridStroke: chartGrid,
         },
         x: {
           size: 32,
           tickCount: 5,
-          labelFill: CHART_INK,
-          lineStroke: CHART_GRID,
+          labelFill: chartInk,
+          lineStroke: chartGrid,
           labelAutoRotate: false,
-          labelFormatter: (d: Date | string | number) => dayjs(d).format('MMM YYYY'),
+          labelFormatter: (d: Date | string | number) => dayjs(d).locale(lng).format('MMM YYYY'),
         },
       }}
       tooltip={{
-        title: (d: { date: Date }) => dayjs(d.date).format('D MMM YYYY'),
-        items: [(d: { value: number }) => ({ name: 'Patrimoine net', value: formatMoney(d.value * 100, currency) })],
+        title: (d: { date: Date }) => dayjs(d.date).locale(lng).format('D MMM YYYY'),
+        items: [
+          (d: { value: number }) => ({
+            name: t('plan.seriesNetWorth'),
+            value: formatMoney(d.value * 100, currency, lng),
+          }),
+        ],
       }}
     />
   );

@@ -1,10 +1,10 @@
 /**
- * Brand presets. Switch the whole look (name, logo, palette, light/dark) by
- * changing ACTIVE below — everything else derives from it.
+ * Foyer appearance presets (light / dark). Same brand identity; surfaces and
+ * ink adapt. Switch via setActiveBrand() — updates live without a page reload.
  */
 
 export interface Brand {
-  key: 'foyer' | 'ecrin';
+  key: 'foyer' | 'foyer_dark';
   name: string;
   tagline: string;
   dark: boolean;
@@ -60,44 +60,61 @@ const FOYER: Brand = {
   loginBg: 'radial-gradient(120% 120% at 50% 0%, #f7e9dd 0%, #f4ece1 55%)',
 };
 
-const ECRIN: Brand = {
-  key: 'ecrin',
-  name: 'Écrin',
-  tagline: 'Votre patrimoine, précieusement réuni.',
+/** Dark companion to Foyer — same terracotta/gold identity on warm charcoal surfaces. */
+const FOYER_DARK: Brand = {
+  key: 'foyer_dark',
+  name: 'Foyer',
+  tagline: 'Le patrimoine de toute la famille, réuni sous un même toit.',
   dark: true,
-  primary: '#a05a8c',
-  accent: '#c79a4b',
-  wordmark: '#f3edf1',
-  bgLayout: '#161016',
-  bgContainer: '#211a26',
-  text: '#cfc6d1',
-  heading: '#f3edf1',
-  borderSecondary: '#352b3a',
-  menuSelectedBg: '#3a2740',
-  menuItemColor: '#b3a8b8',
-  tableHeaderBg: '#2a2130',
-  sequential: '#c79a4b',
-  success: '#5bb46a',
+  primary: '#e07a5f',
+  accent: '#e0b04a',
+  wordmark: '#f3ebe1',
+  bgLayout: '#1a1410',
+  bgContainer: '#241c17',
+  text: '#d9cfc3',
+  heading: '#f3ebe1',
+  borderSecondary: '#3a2e26',
+  menuSelectedBg: '#3d2a22',
+  menuItemColor: '#b8a99a',
+  tableHeaderBg: '#2c231c',
+  sequential: '#e07a5f',
+  success: '#6bb05a',
   danger: '#e0766a',
-  // dark-surface tuned categorical set (brighter steps, CVD-safe as a group)
-  categorical: ['#3987e5', '#199e70', '#c98500', '#2f9e2f', '#9085e9', '#e66767', '#d55181', '#d95926'],
-  chartInk: '#a99fae',
+  categorical: ['#5a9ae8', '#3ecf8e', '#e8b020', '#4aba4a', '#9b8ce8', '#e66767', '#e87ba4', '#eb6834'],
+  chartInk: '#a89888',
   chartGrid: 'rgba(255,255,255,0.08)',
-  bubble: '#2b2230',
-  loginBg: 'radial-gradient(120% 120% at 50% 0%, #2a1c2c 0%, #161016 55%)',
+  bubble: '#2e241c',
+  loginBg: 'radial-gradient(120% 120% at 50% 0%, #2c2018 0%, #1a1410 55%)',
 };
 
-export const BRANDS = { foyer: FOYER, ecrin: ECRIN };
+export const BRANDS = { foyer: FOYER, foyer_dark: FOYER_DARK };
 export type BrandKey = keyof typeof BRANDS;
 
 const STORAGE_KEY = 'brand';
-const DEFAULT_BRAND: BrandKey = 'ecrin';
+const DEFAULT_BRAND: BrandKey = 'foyer';
+
+/** Map legacy Écrin choice to Foyer dark. */
+function migrateStoredKey(stored: string | null): BrandKey | null {
+  if (!stored) {
+    return null;
+  }
+  if (stored === 'ecrin') {
+    return 'foyer_dark';
+  }
+  if (stored in BRANDS) {
+    return stored as BrandKey;
+  }
+  return null;
+}
 
 function resolveActive(): Brand {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored && stored in BRANDS) {
-      return BRANDS[stored as BrandKey];
+    const key = migrateStoredKey(localStorage.getItem(STORAGE_KEY));
+    if (key) {
+      if (localStorage.getItem(STORAGE_KEY) === 'ecrin') {
+        localStorage.setItem(STORAGE_KEY, key);
+      }
+      return BRANDS[key];
     }
   } catch {
     // localStorage unavailable — fall back to default
@@ -105,14 +122,25 @@ function resolveActive(): Brand {
   return BRANDS[DEFAULT_BRAND];
 }
 
-/**
- * The brand in effect for this session. Resolved once at startup from the
- * user's saved choice; call setActiveBrand() to change it (reloads the app so
- * the theme re-initialises cleanly).
- */
-export const ACTIVE: Brand = resolveActive();
+let activeBrand: Brand = resolveActive();
+const listeners = new Set<() => void>();
+
+export function getActiveBrand(): Brand {
+  return activeBrand;
+}
+
+export function subscribeBrand(onStoreChange: () => void): () => void {
+  listeners.add(onStoreChange);
+  return () => {
+    listeners.delete(onStoreChange);
+  };
+}
 
 export function setActiveBrand(key: BrandKey): void {
+  if (activeBrand.key === key) {
+    return;
+  }
   localStorage.setItem(STORAGE_KEY, key);
-  window.location.reload();
+  activeBrand = BRANDS[key];
+  listeners.forEach((listener) => listener());
 }

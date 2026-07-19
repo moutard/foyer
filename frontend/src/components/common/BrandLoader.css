@@ -1,0 +1,80 @@
+.foyer-loader {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.foyer-loader__svg {
+  display: block;
+  overflow: visible;
+  transform-origin: 50% 85%;
+  animation: foyer-loader-breathe 2.4s ease-in-out infinite;
+}
+
+.foyer-loader__stone {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: foyer-loader-stone 2.4s ease-in-out infinite;
+}
+
+.foyer-loader__stone--primary {
+  animation-delay: 0s;
+}
+
+.foyer-loader__stone--cream {
+  animation-delay: 0.18s;
+}
+
+.foyer-loader__stone--accent {
+  animation-delay: 0.36s;
+}
+
+.foyer-loader__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes foyer-loader-breathe {
+  0%,
+  100% {
+    transform: scale(0.96);
+  }
+  50% {
+    transform: scale(1);
+  }
+}
+
+@keyframes foyer-loader-stone {
+  0%,
+  100% {
+    transform: translateY(6%) scaleY(0.96);
+    opacity: 0.72;
+  }
+  40% {
+    transform: translateY(-4%) scaleY(1.03);
+    opacity: 1;
+  }
+  70% {
+    transform: translateY(0) scaleY(1);
+    opacity: 0.92;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .foyer-loader__svg,
+  .foyer-loader__stone {
+    animation: none;
+  }
+
+  .foyer-loader__stone {
+    opacity: 1;
+  }
+}

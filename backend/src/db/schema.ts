@@ -12,7 +12,8 @@ export const ASSET_KIND_ENUM = [
   'other',
 ] as const;
 export const VALUATION_TYPE_ENUM = ['quantity', 'direct'] as const;
-export const LIABILITY_KIND_ENUM = ['mortgage', 'other'] as const;
+export const LIABILITY_KIND_ENUM = ['mortgage', 'loan', 'other'] as const;
+export const LIABILITY_REPAYMENT_ENUM = ['amortising', 'fixed_due_date'] as const;
 
 const timestamps = {
   createdAt: integer('created_at', { mode: 'timestamp' })
@@ -60,6 +61,9 @@ export const assets = sqliteTable('assets', {
   quantity: text('quantity'),
   unitPriceCents: integer('unit_price_cents'),
   currentValueCents: integer('current_value_cents'),
+  // Tax wrapper (PEA, CTO, Assurance-vie…) and security identifier, mainly set by import.
+  envelope: text('envelope'),
+  isin: text('isin'),
   notes: text('notes'),
   archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
   ...timestamps,
@@ -91,10 +95,14 @@ export const liabilities = sqliteTable('liabilities', {
   name: text('name').notNull(),
   kind: text('kind', { enum: LIABILITY_KIND_ENUM }).notNull(),
   currency: text('currency', { enum: CURRENCY_ENUM }).notNull(),
+  repaymentType: text('repayment_type', { enum: LIABILITY_REPAYMENT_ENUM })
+    .notNull()
+    .default('amortising'),
   currentBalanceCents: integer('current_balance_cents').notNull(),
   originalAmountCents: integer('original_amount_cents'),
   interestRateBps: integer('interest_rate_bps'),
   startDate: text('start_date'),
+  dueDate: text('due_date'),
   termMonths: integer('term_months'),
   linkedAssetId: integer('linked_asset_id').references(() => assets.id, { onDelete: 'set null' }),
   notes: text('notes'),
@@ -142,6 +150,7 @@ export const settings = sqliteTable('settings', {
   id: integer('id').primaryKey(),
   displayCurrency: text('display_currency', { enum: CURRENCY_ENUM }).notNull().default('EUR'),
   lastExchangeRateRefreshAt: integer('last_exchange_rate_refresh_at', { mode: 'timestamp' }),
+  onboardingCompletedAt: integer('onboarding_completed_at', { mode: 'timestamp' }),
 });
 
 export const BUDGET_RECURRENCE_ENUM = ['monthly', 'annual'] as const;
@@ -168,11 +177,31 @@ export const budgetCategories = sqliteTable('budget_categories', {
   ...timestamps,
 });
 
+/** A calendar month's budget (actuals from a statement). Null month_id on lines = recurring plan. */
+export const budgetMonths = sqliteTable(
+  'budget_months',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    year: integer('year').notNull(),
+    month: integer('month').notNull(),
+    source: text('source', { enum: ['manual', 'statement'] as const })
+      .notNull()
+      .default('manual'),
+    notes: text('notes'),
+    ...timestamps,
+  },
+  (t) => ({
+    yearMonthUnique: uniqueIndex('budget_months_year_month_unique').on(t.year, t.month),
+  }),
+);
+
 export const budgetLines = sqliteTable('budget_lines', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   categoryId: integer('category_id')
     .notNull()
     .references(() => budgetCategories.id, { onDelete: 'cascade' }),
+  /** Null = recurring plan (feeds financial plan). Set = that month's budget. */
+  monthId: integer('month_id').references(() => budgetMonths.id, { onDelete: 'cascade' }),
   label: text('label'),
   amountCents: integer('amount_cents').notNull(),
   currency: text('currency', { enum: CURRENCY_ENUM }).notNull(),
@@ -180,6 +209,27 @@ export const budgetLines = sqliteTable('budget_lines', {
   notes: text('notes'),
   ...timestamps,
 });
+
+/**
+ * Learned merchant/label → category mappings from user corrections on import.
+ * `match_key` is a normalized merchant token (e.g. "carrefour").
+ */
+export const budgetCategoryRules = sqliteTable(
+  'budget_category_rules',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    matchKey: text('match_key').notNull(),
+    sampleLabel: text('sample_label'),
+    categoryId: integer('category_id')
+      .notNull()
+      .references(() => budgetCategories.id, { onDelete: 'cascade' }),
+    hitCount: integer('hit_count').notNull().default(1),
+    ...timestamps,
+  },
+  (t) => ({
+    matchKeyUnique: uniqueIndex('budget_category_rules_match_key_unique').on(t.matchKey),
+  }),
+);
 
 export const SCENARIO_BALANCE_KIND_ENUM = [
   'cash',
@@ -191,12 +241,16 @@ export const SCENARIO_BALANCE_KIND_ENUM = [
 ] as const;
 
 export const SCENARIO_EVENT_TYPE_ENUM = [
-  'buy_home',
-  'retire',
-  'stop_working',
+  'home_purchase',
+  'retirement',
+  'income_change',
+  'spending_change',
   'one_time_expense',
   'one_time_income',
-  'spending_change',
+  'investment_contribution_change',
+  'inheritance',
+  'marriage',
+  'stop_working',
 ] as const;
 
 export const scenarios = sqliteTable('scenarios', {
@@ -229,6 +283,7 @@ export const scenarioAssumptions = sqliteTable('scenario_assumptions', {
   /** Null means use seededAnnualSpendingCents from the scenario. */
   annualSpendingCents: integer('annual_spending_cents'),
   displayCurrency: text('display_currency', { enum: CURRENCY_ENUM }).notNull().default('EUR'),
+  emergencyFundFloorCents: integer('emergency_fund_floor_cents').notNull().default(0),
 });
 
 export const scenarioMembers = sqliteTable('scenario_members', {
@@ -268,7 +323,10 @@ export const scenarioEvents = sqliteTable('scenario_events', {
   type: text('type', { enum: SCENARIO_EVENT_TYPE_ENUM }).notNull(),
   /** Calendar year when the event occurs. */
   year: integer('year').notNull(),
+  title: text('title'),
   label: text('label'),
+  description: text('description'),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
   /** Event-specific payload JSON. */
   payloadJson: text('payload_json').notNull().default('{}'),
   ...timestamps,

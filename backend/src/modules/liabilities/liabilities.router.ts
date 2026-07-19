@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { CURRENCIES, type CreateLiabilityInput } from '@finance/shared';
+import {
+  CURRENCIES,
+  LIABILITY_KINDS,
+  LIABILITY_REPAYMENT_TYPES,
+  type CreateLiabilityInput,
+} from '@finance/shared';
 import { requireAuth } from '../../middleware/requireAuth';
 import { asyncHandler } from '../../utils/asyncHandler';
 import * as liabilitiesService from './liabilities.service';
@@ -8,14 +13,19 @@ import * as liabilitiesService from './liabilities.service';
 export const liabilitiesRouter = Router();
 liabilitiesRouter.use(requireAuth);
 
+const kindEnum = z.enum(LIABILITY_KINDS);
+const repaymentEnum = z.enum(LIABILITY_REPAYMENT_TYPES);
+
 const createSchema = z.object({
   name: z.string().min(1),
-  kind: z.enum(['mortgage', 'other']),
+  kind: kindEnum,
   currency: z.enum(CURRENCIES as [string, ...string[]]),
+  repaymentType: repaymentEnum.optional(),
   currentBalanceCents: z.number().int().min(0),
   originalAmountCents: z.number().int().min(0).nullish(),
   interestRateBps: z.number().int().min(0).nullish(),
   startDate: z.string().nullish(),
+  dueDate: z.string().nullish(),
   termMonths: z.number().int().min(0).nullish(),
   linkedAssetId: z.number().int().positive().nullish(),
   notes: z.string().nullish(),
@@ -23,10 +33,13 @@ const createSchema = z.object({
 
 const updateSchema = z.object({
   name: z.string().min(1).optional(),
+  kind: kindEnum.optional(),
+  repaymentType: repaymentEnum.optional(),
   currentBalanceCents: z.number().int().min(0).optional(),
   originalAmountCents: z.number().int().min(0).nullish(),
   interestRateBps: z.number().int().min(0).nullish(),
   startDate: z.string().nullish(),
+  dueDate: z.string().nullish(),
   termMonths: z.number().int().min(0).nullish(),
   linkedAssetId: z.number().int().positive().nullish(),
   notes: z.string().nullish(),

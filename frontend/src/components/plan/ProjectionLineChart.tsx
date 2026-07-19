@@ -1,6 +1,7 @@
 import { Line } from '@ant-design/plots';
+import { useTranslation } from 'react-i18next';
 import type { Currency, ProjectionYearDTO } from '@finance/shared';
-import { SEQUENTIAL_BRAND, CHART_INK, CHART_GRID, CATEGORICAL_COLORS, BRAND_ACCENT } from '../../theme/chartColors';
+import { useChartPalette } from '../../theme/chartColors';
 import { formatMoney } from '../common/MoneyValue';
 
 export type ProjectionValueBasis = 'real' | 'nominal' | 'both';
@@ -26,14 +27,17 @@ export function ProjectionLineChart({
   currency,
   valueBasis = 'both',
 }: ProjectionLineChartProps) {
+  const { t, i18n } = useTranslation();
+  const lng = i18n.language;
+  const { sequential, accent, categorical, chartInk, chartGrid } = useChartPalette();
   const resolvedSeries: ProjectionSeries[] =
     series ??
     (years
-      ? [{ key: 'main', label: 'Patrimoine net', years, color: SEQUENTIAL_BRAND }]
+      ? [{ key: 'main', label: t('plan.seriesNetWorth'), years, color: sequential }]
       : []);
 
   const data = resolvedSeries.flatMap((s, seriesIndex) => {
-    const baseColor = s.color ?? CATEGORICAL_COLORS[seriesIndex % CATEGORICAL_COLORS.length]!;
+    const baseColor = s.color ?? categorical[seriesIndex % categorical.length]!;
     const points: Array<{ year: number; value: number; series: string; color: string }> = [];
 
     if (valueBasis === 'real' || valueBasis === 'both') {
@@ -43,9 +47,9 @@ export function ProjectionLineChart({
           value: y.netWorthCents / 100,
           series:
             valueBasis === 'both' && resolvedSeries.length === 1
-              ? 'Euro constant'
+              ? t('plan.seriesConstant')
               : valueBasis === 'both'
-                ? `${s.label} · euro constant`
+                ? t('plan.seriesConstantOf', { label: s.label })
                 : s.label,
           color: baseColor,
         });
@@ -59,13 +63,13 @@ export function ProjectionLineChart({
           value: y.netWorthNominalCents / 100,
           series:
             valueBasis === 'both' && resolvedSeries.length === 1
-              ? 'Nominal'
+              ? t('plan.seriesNominal')
               : valueBasis === 'both'
-                ? `${s.label} · nominal`
+                ? t('plan.seriesNominalOf', { label: s.label })
                 : s.label,
           color:
             valueBasis === 'both' && resolvedSeries.length === 1
-              ? BRAND_ACCENT
+              ? accent
               : baseColor,
         });
       }
@@ -80,7 +84,7 @@ export function ProjectionLineChart({
   const isMulti = seriesKeys.length > 1;
   const colorRange = seriesKeys.map((key, i) => {
     const sample = data.find((d) => d.series === key);
-    return sample?.color ?? CATEGORICAL_COLORS[i % CATEGORICAL_COLORS.length]!;
+    return sample?.color ?? categorical[i % categorical.length]!;
   });
 
   return (
@@ -98,21 +102,21 @@ export function ProjectionLineChart({
       style={
         isMulti
           ? { lineWidth: 2 }
-          : { lineWidth: 2.5, stroke: resolvedSeries[0]?.color ?? SEQUENTIAL_BRAND }
+          : { lineWidth: 2.5, stroke: resolvedSeries[0]?.color ?? sequential }
       }
       area={false}
       legend={isMulti ? { color: { position: 'bottom' } } : false}
       axis={{
         y: {
-          labelFormatter: (v: number) => formatMoney(v * 100, currency),
-          labelFill: CHART_INK,
-          gridStroke: CHART_GRID,
+          labelFormatter: (v: number) => formatMoney(v * 100, currency, lng),
+          labelFill: chartInk,
+          gridStroke: chartGrid,
         },
         x: {
           size: 36,
           tickCount,
-          labelFill: CHART_INK,
-          lineStroke: CHART_GRID,
+          labelFill: chartInk,
+          lineStroke: chartGrid,
           labelAutoRotate: false,
           labelFormatter: (v: number) => String(Math.round(v)),
         },
@@ -121,8 +125,8 @@ export function ProjectionLineChart({
         title: (d: { year: number }) => String(Math.round(d.year)),
         items: [
           (d: { series?: string; value: number }) => ({
-            name: d.series ?? 'Patrimoine net',
-            value: formatMoney(d.value * 100, currency),
+            name: d.series ?? t('plan.seriesNetWorth'),
+            value: formatMoney(d.value * 100, currency, lng),
           }),
         ],
       }}

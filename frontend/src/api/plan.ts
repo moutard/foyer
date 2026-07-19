@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   CreateScenarioEventInput,
+  EventImpactPreviewDTO,
   ProjectionDTO,
   ScenarioDTO,
+  ScenarioEventDTO,
   ScenarioSummaryDTO,
   UpdateScenarioAssumptionsInput,
   UpdateScenarioEventInput,
@@ -29,6 +31,18 @@ export function useBaselinePlan() {
   return useQuery({
     queryKey: ['plan', 'baseline'],
     queryFn: () => api.get<ScenarioDTO>('/plan'),
+  });
+}
+
+export function useSeedOnboardingTimeline() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<ScenarioDTO>('/plan/onboarding/seed-timeline'),
+    onSuccess: (data) => {
+      qc.setQueryData(['plan', 'baseline'], data);
+      qc.setQueryData(['plan', 'scenario', data.id], data);
+      qc.invalidateQueries({ queryKey: ['plan'] });
+    },
   });
 }
 
@@ -139,5 +153,21 @@ export function useDeleteEvent() {
     mutationFn: ({ scenarioId, eventId }: { scenarioId: number; eventId: number }) =>
       api.delete(`/plan/${scenarioId}/events/${eventId}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['plan'] }),
+  });
+}
+
+export function useDuplicateEvent() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ scenarioId, eventId }: { scenarioId: number; eventId: number }) =>
+      api.post<ScenarioEventDTO>(`/plan/${scenarioId}/events/${eventId}/duplicate`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['plan'] }),
+  });
+}
+
+export function usePreviewEventImpact() {
+  return useMutation({
+    mutationFn: ({ scenarioId, input }: { scenarioId: number; input: CreateScenarioEventInput }) =>
+      api.post<EventImpactPreviewDTO>(`/plan/${scenarioId}/events/preview`, input),
   });
 }

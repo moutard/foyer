@@ -26,6 +26,9 @@ function readConfig(): DbConfig {
  * so different computers can point at their own Dropbox/iCloud mount path.
  */
 export function getConfiguredDbPath(): string {
+  // Hard override (used by tests) — must win over the UI-saved config so tests
+  // never touch the real database.
+  if (process.env.DATABASE_PATH_OVERRIDE) return path.resolve(process.env.DATABASE_PATH_OVERRIDE);
   const fromConfig = readConfig().databasePath;
   if (fromConfig) return path.resolve(fromConfig);
   if (process.env.DATABASE_PATH) return path.resolve(process.env.DATABASE_PATH);

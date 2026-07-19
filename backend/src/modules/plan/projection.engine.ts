@@ -1,10 +1,15 @@
 import type {
-  BuyHomePayload,
+  EventImpactPreviewDTO,
+  FundingSource,
+  HomePurchasePayload,
+  IncomeChangePayload,
+  InvestmentContributionChangePayload,
   OneTimeCashflowPayload,
   ProjectionDTO,
   ProjectionLineItemDTO,
   ProjectionSummaryDTO,
   ProjectionYearDTO,
+  RetirementPayload,
   ScenarioAssumptionsDTO,
   ScenarioBalanceDTO,
   ScenarioEventDTO,
@@ -96,7 +101,6 @@ function sumBalancesAnyCurrency(
   balances: ScenarioBalanceDTO[],
   kind: ScenarioBalanceDTO['kind'],
 ): number {
-  // MVP: amounts are expected in display currency after seeding conversion.
   return balances.filter((b) => b.kind === kind).reduce((sum, b) => sum + b.amountCents, 0);
 }
 
@@ -110,6 +114,190 @@ function referenceAge(members: ScenarioMemberDTO[], asOf: Date): number {
   return Math.max(...ages);
 }
 
+function normalizeHomePayload(raw: Record<string, unknown>): HomePurchasePayload {
+  const depositType =
+    raw.depositType === 'amount' || raw.depositType === 'percentage'
+      ? raw.depositType
+      : 'percentage';
+  const depositValue =
+    typeof raw.depositValue === 'number'
+      ? raw.depositValue
+      : typeof raw.depositPctBps === 'number'
+        ? raw.depositPctBps
+        : 3000;
+  const termYears =
+    typeof raw.termYears === 'number'
+      ? raw.termYears
+      : typeof raw.termMonths === 'number'
+        ? Math.round(raw.termMonths / 12)
+        : 25;
+  const fundingOrder = Array.isArray(raw.fundingOrder)
+    ? (raw.fundingOrder as FundingSource[])
+    : (['available_cash', 'investment_portfolio'] as FundingSource[]);
+
+  return {
+    purchasePriceCents: Number(raw.purchasePriceCents ?? 0),
+    depositType,
+    depositValue,
+    interestRateBps: Number(raw.interestRateBps ?? 350),
+    termYears,
+    purchaseTaxCents: Number(raw.purchaseTaxCents ?? 0),
+    legalAndMovingCostsCents: Number(raw.legalAndMovingCostsCents ?? 0),
+    annualMaintenanceBps: Number(raw.annualMaintenanceBps ?? 0),
+    fundingOrder,
+    allowEmergencyFund: Boolean(raw.allowEmergencyFund),
+    name: typeof raw.name === 'string' ? raw.name : undefined,
+  };
+}
+
+function drawFunds(
+  amount: number,
+  cash: number,
+  investments: number,
+  fundingOrder: FundingSource[],
+  emergencyFloor: number,
+  allowEmergencyFund: boolean,
+): { cash: number; investments: number; cashDelta: number; investmentsDelta: number; shortfall: number } {
+  let remaining = amount;
+  let nextCash = cash;
+  let nextInv = investments;
+  let cashDelta = 0;
+  let investmentsDelta = 0;
+  const order =
+    fundingOrder.length > 0 ? fundingOrder : (['available_cash', 'investment_portfolio'] as FundingSource[]);
+
+  for (const source of order) {
+    if (remaining <= 0) break;
+    if (source === 'available_cash') {
+      const available = allowEmergencyFund
+        ? Math.max(nextCash, 0)
+        : Math.max(0, nextCash - emergencyFloor);
+      const taken = Math.min(available, remaining);
+      nextCash -= taken;
+      cashDelta -= taken;
+      remaining -= taken;
+    } else {
+      const taken = Math.min(Math.max(nextInv, 0), remaining);
+      nextInv -= taken;
+      investmentsDelta -= taken;
+      remaining -= taken;
+    }
+  }
+
+  return {
+    cash: nextCash,
+    investments: nextInv,
+    cashDelta,
+    investmentsDelta,
+    shortfall: remaining,
+  };
+}
+
+function computeDepositCents(payload: HomePurchasePayload, price: number): number {
+  if (payload.depositType === 'amount') {
+    return Math.min(price, Math.max(0, payload.depositValue));
+  }
+  // percentage: depositValue stored as bps (3000 = 30%)
+  return Math.round((price * payload.depositValue) / 10000);
+}
+
+/**
+ * Immediate cashflow impact of applying a single event against current balances
+ * (pre-inflation, at today's euros for home price).
+ */
+export function previewImmediateImpact(
+  input: ProjectionInput,
+  event: ScenarioEventDTO,
+): EventImpactPreviewDTO {
+  let cash = sumBalancesAnyCurrency(input.balances, 'cash');
+  let investments = sumBalancesAnyCurrency(input.balances, 'investments');
+  const floor = input.assumptions.emergencyFundFloorCents ?? 0;
+  const warnings: string[] = [];
+  let mortgageDeltaCents = 0;
+  let monthlyPaymentDeltaCents = 0;
+
+  const type = event.type;
+
+  if (type === 'home_purchase') {
+    const payload = normalizeHomePayload(event.payload as Record<string, unknown>);
+    const price = payload.purchasePriceCents;
+    const deposit = computeDepositCents(payload, price);
+    const costs = payload.purchaseTaxCents + payload.legalAndMovingCostsCents;
+    const need = deposit + costs;
+    const drawn = drawFunds(
+      need,
+      cash,
+      investments,
+      payload.fundingOrder,
+      floor,
+      Boolean(payload.allowEmergencyFund),
+    );
+    if (drawn.shortfall > 0) {
+      warnings.push('Apport et frais dépassent les liquidités disponibles (hors fonds d’urgence).');
+    }
+    if (!payload.allowEmergencyFund && cash - Math.abs(drawn.cashDelta) < floor) {
+      warnings.push('Le fonds d’urgence est préservé — liquidités utilisables limitées.');
+    }
+    const loan = Math.max(0, price - deposit);
+    mortgageDeltaCents = loan;
+    if (loan > 0) {
+      monthlyPaymentDeltaCents = computeMonthlyPayment(
+        loan,
+        payload.interestRateBps,
+        payload.termYears * 12,
+      );
+    }
+    return {
+      cashDeltaCents: drawn.cashDelta,
+      investmentsDeltaCents: drawn.investmentsDelta,
+      mortgageDeltaCents,
+      monthlyPaymentDeltaCents,
+      warnings,
+    };
+  }
+
+  if (type === 'one_time_income' || type === 'inheritance') {
+    const payload = event.payload as OneTimeCashflowPayload;
+    const amount = payload.amountCents ?? 0;
+    const toInvestments = payload.destination === 'investment' || payload.source === 'investments';
+    return {
+      cashDeltaCents: toInvestments ? 0 : amount,
+      investmentsDeltaCents: toInvestments ? amount : 0,
+      mortgageDeltaCents: 0,
+      monthlyPaymentDeltaCents: 0,
+      warnings,
+    };
+  }
+
+  if (type === 'one_time_expense') {
+    const payload = event.payload as OneTimeCashflowPayload;
+    const amount = payload.amountCents ?? 0;
+    const order: FundingSource[] =
+      payload.source === 'investments'
+        ? ['investment_portfolio', 'available_cash']
+        : ['available_cash', 'investment_portfolio'];
+    const drawn = drawFunds(amount, cash, investments, order, floor, false);
+    if (drawn.shortfall > 0) {
+      warnings.push('Liquidités insuffisantes pour cette dépense.');
+    }
+    return {
+      cashDeltaCents: drawn.cashDelta,
+      investmentsDeltaCents: drawn.investmentsDelta,
+      mortgageDeltaCents: 0,
+      monthlyPaymentDeltaCents: 0,
+      warnings,
+    };
+  }
+
+  return {
+    cashDeltaCents: 0,
+    investmentsDeltaCents: 0,
+    mortgageDeltaCents: 0,
+    monthlyPaymentDeltaCents: 0,
+    warnings,
+  };
+}
+
 /**
  * Deterministic annual household projection with explainable line items.
  */
@@ -118,6 +306,7 @@ export function runProjection(input: ProjectionInput): ProjectionDTO {
   const startYear = asOf.getFullYear();
   const currency = input.assumptions.displayCurrency;
   const a = input.assumptions;
+  const emergencyFloor = a.emergencyFundFloorCents ?? 0;
 
   let cash = sumBalancesAnyCurrency(input.balances, 'cash');
   let investments = sumBalancesAnyCurrency(input.balances, 'investments');
@@ -151,10 +340,14 @@ export function runProjection(input: ProjectionInput): ProjectionDTO {
 
   let annualSpending =
     a.annualSpendingCents != null ? a.annualSpendingCents : input.seededAnnualSpendingCents;
+  let annualInvestmentContribution = a.annualInvestmentContributionCents;
+  let maintenanceSpendingBps = 0;
 
-  // Track which members have stopped working (by scenario member id).
+  // Per-member salary overrides (absolute cents in display currency).
+  const salaryOverride = new Map<number, number>();
   const stoppedWorking = new Set<number>();
   let retired = false;
+  let retirementIncomeAnnualCents = 0;
   let totalInterestPaidReal = 0;
   let totalInterestPaidNominal = 0;
   let minCashReal = cash;
@@ -171,8 +364,9 @@ export function runProjection(input: ProjectionInput): ProjectionDTO {
   let endMortgageNominal = 0;
   let endPortfolioNominal = 0;
 
+  const activeEvents = input.events.filter((e) => e.enabled !== false);
   const eventsByYear = new Map<number, ScenarioEventDTO[]>();
-  for (const event of input.events) {
+  for (const event of activeEvents) {
     const list = eventsByYear.get(event.year) ?? [];
     list.push(event);
     eventsByYear.set(event.year, list);
@@ -184,12 +378,9 @@ export function runProjection(input: ProjectionInput): ProjectionDTO {
     const year = startYear + offset;
     const age = baseAge + offset;
     const lineItems: ProjectionLineItemDTO[] = [];
-    // Deflate nominal stocks into today's euros so higher inflation doesn't
-    // look "richer" on charts (real estate tracking CPI would otherwise inflate NW).
     const inflationFactor = Math.pow(1 + a.inflationBps / 10000, offset);
     const toReal = (nominal: number) => Math.round(nominal / inflationFactor);
 
-    // --- Retirement trigger by age ---
     if (!retired && age >= a.retirementAge) {
       retired = true;
       if (retirementYear == null) {
@@ -201,20 +392,32 @@ export function runProjection(input: ProjectionInput): ProjectionDTO {
       lineItems.push({ kind: 'event', label: 'Départ à la retraite', amountCents: 0 });
     }
 
-    // --- Events for this year ---
     for (const event of eventsByYear.get(year) ?? []) {
-      if (event.type === 'retire') {
+      const type = event.type;
+
+      if (type === 'retirement') {
+        const payload = event.payload as RetirementPayload;
         retired = true;
         retirementYear = year;
+        if (payload.scenarioMemberId != null) {
+          stoppedWorking.add(payload.scenarioMemberId);
+        } else {
+          for (const m of input.members) {
+            stoppedWorking.add(m.id);
+          }
+        }
+        if (payload.incomeAfterRetirementAnnualCents != null) {
+          retirementIncomeAnnualCents = payload.incomeAfterRetirementAnnualCents;
+        }
         if (a.retirementSpendingCents != null) {
           annualSpending = a.retirementSpendingCents;
         }
         lineItems.push({
           kind: 'event',
-          label: event.label ?? 'Départ à la retraite',
+          label: event.title ?? event.label ?? 'Départ à la retraite',
           amountCents: 0,
         });
-      } else if (event.type === 'stop_working') {
+      } else if (type === 'stop_working') {
         const payload = event.payload as StopWorkingPayload;
         if (payload.scenarioMemberId != null) {
           stoppedWorking.add(payload.scenarioMemberId);
@@ -225,79 +428,141 @@ export function runProjection(input: ProjectionInput): ProjectionDTO {
         }
         lineItems.push({
           kind: 'event',
-          label: event.label ?? "Arrêt d'activité",
+          label: event.title ?? event.label ?? "Arrêt d'activité",
           amountCents: 0,
         });
-      } else if (event.type === 'spending_change') {
+      } else if (type === 'income_change') {
+        const payload = event.payload as IncomeChangePayload;
+        const memberIds =
+          payload.scenarioMemberId != null
+            ? [payload.scenarioMemberId]
+            : input.members.map((m) => m.id);
+        for (const memberId of memberIds) {
+          const member = input.members.find((m) => m.id === memberId);
+          const base =
+            salaryOverride.get(memberId) ??
+            member?.annualSalaryCents ??
+            0;
+          let next = base;
+          if (payload.mode === 'replace') {
+            next = payload.annualAmountCents;
+          } else if (payload.mode === 'increase_by') {
+            next = base + payload.annualAmountCents;
+          } else {
+            next = Math.max(0, base - payload.annualAmountCents);
+          }
+          salaryOverride.set(memberId, next);
+          if (next === 0) {
+            stoppedWorking.add(memberId);
+          } else {
+            stoppedWorking.delete(memberId);
+          }
+        }
+        lineItems.push({
+          kind: 'event',
+          label: event.title ?? event.label ?? 'Changement de revenus',
+          amountCents: 0,
+        });
+      } else if (type === 'spending_change') {
         const payload = event.payload as SpendingChangePayload;
-        if (payload.annualSpendingCents != null) {
+        if (payload.endYear != null && year > payload.endYear) {
+          // skip expired
+        } else if (payload.annualSpendingCents != null) {
           annualSpending = payload.annualSpendingCents;
+        } else if (payload.annualAmountCents != null) {
+          const mode = payload.mode ?? 'replace';
+          if (mode === 'replace') {
+            annualSpending = payload.annualAmountCents;
+          } else if (mode === 'increase_by') {
+            annualSpending += payload.annualAmountCents;
+          } else {
+            annualSpending = Math.max(0, annualSpending - payload.annualAmountCents);
+          }
         } else if (payload.changeBps != null) {
           annualSpending = annualSpending + applyBps(annualSpending, payload.changeBps);
         }
         lineItems.push({
           kind: 'event',
-          label: event.label ?? 'Changement de dépenses',
+          label: event.title ?? event.label ?? 'Changement de dépenses',
           amountCents: 0,
         });
-      } else if (event.type === 'one_time_income') {
+      } else if (type === 'investment_contribution_change') {
+        const payload = event.payload as InvestmentContributionChangePayload;
+        annualInvestmentContribution = payload.annualInvestmentContributionCents ?? 0;
+        lineItems.push({
+          kind: 'event',
+          label: event.title ?? event.label ?? 'Changement de versements',
+          amountCents: 0,
+        });
+      } else if (type === 'one_time_income' || type === 'inheritance') {
         const payload = event.payload as OneTimeCashflowPayload;
         const amount = payload.amountCents ?? 0;
-        if (payload.source === 'investments') {
+        const toInvestments = payload.destination === 'investment' || payload.source === 'investments';
+        if (toInvestments) {
           investments += amount;
         } else {
           cash += amount;
         }
         lineItems.push({
           kind: 'event',
-          label: event.label ?? 'Revenu ponctuel',
+          label:
+            event.title ??
+            event.label ??
+            (type === 'inheritance' ? 'Héritage' : 'Revenu ponctuel'),
           amountCents: amount,
         });
-      } else if (event.type === 'one_time_expense') {
+      } else if (type === 'one_time_expense') {
         const payload = event.payload as OneTimeCashflowPayload;
         const amount = payload.amountCents ?? 0;
-        const fromInvestments = payload.source === 'investments';
-        if (fromInvestments) {
-          const taken = Math.min(investments, amount);
-          investments -= taken;
-          const rest = amount - taken;
-          cash -= rest;
-        } else {
-          const taken = Math.min(cash, amount);
-          cash -= taken;
-          const rest = amount - taken;
-          investments -= rest;
+        const order: FundingSource[] =
+          payload.source === 'investments'
+            ? ['investment_portfolio', 'available_cash']
+            : ['available_cash', 'investment_portfolio'];
+        const drawn = drawFunds(amount, cash, investments, order, emergencyFloor, false);
+        cash = drawn.cash;
+        investments = drawn.investments;
+        if (drawn.shortfall > 0) {
+          cash -= drawn.shortfall;
         }
         lineItems.push({
           kind: 'event',
-          label: event.label ?? 'Dépense ponctuelle',
+          label: event.title ?? event.label ?? 'Dépense ponctuelle',
           amountCents: -amount,
         });
-      } else if (event.type === 'buy_home') {
-        const payload = event.payload as BuyHomePayload;
-        // Purchase price is entered in today's euros; inflate to the purchase year.
-        const priceToday = payload.purchasePriceCents ?? 0;
+      } else if (type === 'home_purchase') {
+        const payload = normalizeHomePayload(event.payload as Record<string, unknown>);
+        const priceToday = payload.purchasePriceCents;
         const price = Math.round(priceToday * inflationFactor);
-        const depositBps = payload.depositPctBps ?? 2000;
-        const deposit = Math.round((price * depositBps) / 10000);
-        const loan = price - deposit;
+        const deposit = computeDepositCents(payload, price);
+        const costs = payload.purchaseTaxCents + payload.legalAndMovingCostsCents;
+        const need = deposit + costs;
+        const drawn = drawFunds(
+          need,
+          cash,
+          investments,
+          payload.fundingOrder,
+          emergencyFloor,
+          Boolean(payload.allowEmergencyFund),
+        );
+        cash = drawn.cash;
+        investments = drawn.investments;
+        if (drawn.shortfall > 0) {
+          cash -= drawn.shortfall;
+        }
 
-        // Pay deposit from liquid assets (cash first, then investments).
-        let remaining = deposit;
-        const fromCash = Math.min(cash, remaining);
-        cash -= fromCash;
-        remaining -= fromCash;
-        investments -= remaining;
-
+        const loan = Math.max(0, price - deposit);
         realEstate += price;
+        if (payload.annualMaintenanceBps > 0) {
+          maintenanceSpendingBps = payload.annualMaintenanceBps;
+        }
         if (loan > 0) {
-          const termMonths = payload.termMonths ?? 300;
+          const termMonths = payload.termYears * 12;
           mortgages.push({
-            name: payload.name ?? event.label ?? 'Nouveau crédit immobilier',
+            name: payload.name ?? event.title ?? event.label ?? 'Nouveau crédit immobilier',
             balanceCents: loan,
-            interestRateBps: payload.interestRateBps ?? 350,
+            interestRateBps: payload.interestRateBps,
             termMonthsRemaining: termMonths,
-            monthlyPaymentCents: computeMonthlyPayment(loan, payload.interestRateBps ?? 350, termMonths),
+            monthlyPaymentCents: computeMonthlyPayment(loan, payload.interestRateBps, termMonths),
           });
         }
 
@@ -306,27 +571,30 @@ export function runProjection(input: ProjectionInput): ProjectionDTO {
         liquidAssetsAfterHomePurchaseCents = toReal(cash + investments);
         lineItems.push({
           kind: 'event',
-          label: event.label ?? `Achat immobilier (${Math.round(depositBps / 100)}% apport)`,
-          amountCents: -deposit,
+          label: event.title ?? event.label ?? 'Achat immobilier',
+          amountCents: -need,
+        });
+      } else if (type === 'marriage') {
+        // Narrative for now — tax impact comes later.
+        lineItems.push({
+          kind: 'event',
+          label: event.title ?? event.label ?? 'Mariage',
+          amountCents: 0,
         });
       }
     }
 
-    // --- Income (salaries) ---
     let incomeCents = 0;
     if (!retired) {
       for (const member of input.members) {
         if (stoppedWorking.has(member.id)) {
           continue;
         }
-        if (member.annualSalaryCents == null) {
+        const baseSalary = salaryOverride.get(member.id) ?? member.annualSalaryCents;
+        if (baseSalary == null) {
           continue;
         }
-        // Salary already converted to display currency at seed time when possible;
-        // if salaryCurrency differs we still use the cents as-is in MVP snapshot.
-        const grown = Math.round(
-          member.annualSalaryCents * Math.pow(1 + a.salaryGrowthBps / 10000, offset),
-        );
+        const grown = Math.round(baseSalary * Math.pow(1 + a.salaryGrowthBps / 10000, offset));
         incomeCents += grown;
         lineItems.push({
           kind: 'salary',
@@ -334,12 +602,19 @@ export function runProjection(input: ProjectionInput): ProjectionDTO {
           amountCents: grown,
         });
       }
+    } else if (retirementIncomeAnnualCents > 0) {
+      incomeCents += retirementIncomeAnnualCents;
+      lineItems.push({
+        kind: 'salary',
+        label: 'Revenus après retraite',
+        amountCents: retirementIncomeAnnualCents,
+      });
     }
 
-    // --- Spending (inflated from current annual spending level) ---
-    // annualSpending is the "real" level set by baseline/events; inflate for this year offset
-    // from when it was last set is approximated by applying inflation from start.
-    const spendingThisYear = Math.round(annualSpending * Math.pow(1 + a.inflationBps / 10000, offset));
+    const maintenance =
+      maintenanceSpendingBps > 0 ? applyBps(realEstate, maintenanceSpendingBps) : 0;
+    const spendingThisYear =
+      Math.round(annualSpending * Math.pow(1 + a.inflationBps / 10000, offset)) + maintenance;
     cash += incomeCents;
     cash -= spendingThisYear;
     lineItems.push({
@@ -348,13 +623,11 @@ export function runProjection(input: ProjectionInput): ProjectionDTO {
       amountCents: -spendingThisYear,
     });
 
-    // --- Investment contribution ---
-    if (!retired && a.annualInvestmentContributionCents > 0) {
-      const contribution = a.annualInvestmentContributionCents;
+    if (!retired && annualInvestmentContribution > 0) {
+      const contribution = annualInvestmentContribution;
       const fromCash = Math.min(Math.max(cash, 0), contribution);
       cash -= fromCash;
       investments += fromCash;
-      // If not enough cash, still record intended contribution from available cash only.
       if (fromCash > 0) {
         lineItems.push({
           kind: 'investment_contribution',
@@ -364,7 +637,6 @@ export function runProjection(input: ProjectionInput): ProjectionDTO {
       }
     }
 
-    // --- Mortgage payments ---
     for (const mortgage of mortgages) {
       if (mortgage.balanceCents <= 0) {
         continue;
@@ -387,11 +659,9 @@ export function runProjection(input: ProjectionInput): ProjectionDTO {
       }
     }
 
-    // --- Asset growth (end of year, nominal) ---
     const cashBeforeGrowth = cash;
     const invBeforeGrowth = investments;
     cash = grow(Math.max(cash, 0), a.cashReturnBps) + Math.min(cash, 0);
-    // Negative cash (overdraft) doesn't earn returns; keep the negative.
     if (cashBeforeGrowth > 0) {
       const cashGrowth = cash - cashBeforeGrowth;
       if (cashGrowth !== 0) {
@@ -409,7 +679,6 @@ export function runProjection(input: ProjectionInput): ProjectionDTO {
         });
       }
     }
-    // Real estate tracks CPI in nominal terms (≈ flat in today's euros once deflated).
     const reBefore = realEstate;
     realEstate = grow(realEstate, a.inflationBps);
     if (realEstate !== reBefore) {
@@ -434,12 +703,8 @@ export function runProjection(input: ProjectionInput): ProjectionDTO {
     const liquidReal = cashReal + investmentsReal;
     const netWorthReal = toReal(netWorthNominal);
 
-    if (cashReal < minCashReal) {
-      minCashReal = cashReal;
-    }
-    if (cash < minCashNominal) {
-      minCashNominal = cash;
-    }
+    if (cashReal < minCashReal) minCashReal = cashReal;
+    if (cash < minCashNominal) minCashNominal = cash;
     if (liquidNominal < 0 && !ranOutOfLiquidAssets) {
       ranOutOfLiquidAssets = true;
       firstInsolvencyYear = year;

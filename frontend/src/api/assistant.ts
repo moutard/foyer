@@ -11,7 +11,21 @@ export function useAssistantStatus() {
     queryKey: ['assistant', 'status'],
     queryFn: () => api.get<AssistantStatusDTO>('/assistant/status'),
     staleTime: 30_000,
+    refetchInterval: 60_000,
   });
+}
+
+/** True when Ollama is up and the configured model is installed (required for PDF imports). */
+export function useLlmReady() {
+  const { data: status, isLoading, isFetching } = useAssistantStatus();
+  const ready = Boolean(status?.available && status?.modelReady);
+  return {
+    ready,
+    /** Disable import while status is unknown or LLM is unavailable. */
+    disabled: isLoading || !ready,
+    checking: isLoading || (isFetching && !status),
+    status,
+  };
 }
 
 export function useConversations() {

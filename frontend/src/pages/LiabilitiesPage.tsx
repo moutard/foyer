@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Card, Button, Spin, Empty, Modal } from 'antd';
+import { Card, Button, Empty, Modal, Spin } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
+import { useTranslation } from 'react-i18next';
 import type { LiabilityDTO } from '@finance/shared';
 import { useLiabilities, useDeleteLiability } from '../api/liabilities';
 import { useAssets } from '../api/assets';
@@ -8,6 +9,7 @@ import { LiabilityTable } from '../components/liabilities/LiabilityTable';
 import { LiabilityFormModal } from '../components/liabilities/LiabilityFormModal';
 
 export function LiabilitiesPage() {
+  const { t } = useTranslation();
   const { data: liabilities, isLoading } = useLiabilities();
   const { data: assets = [] } = useAssets();
   const deleteMutation = useDeleteLiability();
@@ -17,9 +19,9 @@ export function LiabilitiesPage() {
 
   function handleDelete(liability: LiabilityDTO) {
     Modal.confirm({
-      title: `Supprimer "${liability.name}" ?`,
-      content: 'Cette action est définitive.',
-      okText: 'Supprimer',
+      title: t('liabilities.deleteConfirm'),
+      content: t('common.definitive'),
+      okText: t('common.delete'),
       okButtonProps: { danger: true },
       onOk: () => deleteMutation.mutate(liability.id),
     });
@@ -35,10 +37,10 @@ export function LiabilitiesPage() {
 
   return (
     <Card
-      title="Crédits"
+      title={t('liabilities.title')}
       extra={
         <Button type="primary" icon={<PlusOutlined />} onClick={() => setFormState({ open: true })}>
-          Ajouter un crédit
+          {t('liabilities.add')}
         </Button>
       }
     >
@@ -49,7 +51,7 @@ export function LiabilitiesPage() {
           onDelete={handleDelete}
         />
       ) : (
-        <Empty description="Aucun crédit pour le moment" style={{ padding: 40 }} />
+        <Empty description={t('liabilities.empty')} style={{ padding: 40 }} />
       )}
 
       <LiabilityFormModal

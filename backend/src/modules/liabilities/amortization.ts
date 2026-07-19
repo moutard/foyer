@@ -1,7 +1,8 @@
-import type { AmortizationDTO, Currency } from '@finance/shared';
+import type { AmortizationDTO, Currency, LiabilityRepaymentType } from '@finance/shared';
 
 export interface AmortizationInput {
   currency: Currency;
+  repaymentType?: LiabilityRepaymentType;
   originalAmountCents: number | null;
   interestRateBps: number | null;
   termMonths: number | null;
@@ -25,6 +26,9 @@ function monthsBetween(from: Date, to: Date): number {
  * can prompt the user to fill them in rather than showing wrong numbers.
  */
 export function computeAmortization(input: AmortizationInput, now = new Date()): AmortizationDTO | null {
+  if (input.repaymentType === 'fixed_due_date') {
+    return null;
+  }
   const { originalAmountCents, interestRateBps, termMonths, startDate, currentBalanceCents } = input;
   if (originalAmountCents == null || interestRateBps == null || termMonths == null || !startDate || termMonths <= 0) {
     return null;

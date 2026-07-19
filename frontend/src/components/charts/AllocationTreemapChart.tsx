@@ -1,6 +1,8 @@
 import { Treemap } from '@ant-design/plots';
+import { useTranslation } from 'react-i18next';
 import type { Currency, NetWorthByTypeDTO } from '@finance/shared';
-import { ASSET_KIND_COLORS, ASSET_KIND_LABELS } from '../../theme/chartColors';
+import { useChartPalette } from '../../theme/chartColors';
+import { assetKindLabel } from '../../i18n/assetKindLabels';
 import { formatMoney } from '../common/MoneyValue';
 
 interface AllocationTreemapChartProps {
@@ -14,18 +16,28 @@ interface TreemapNode {
 }
 
 export function AllocationTreemapChart({ byType, currency }: AllocationTreemapChartProps) {
+  const { t, i18n } = useTranslation();
+  const lng = i18n.language;
+  const { assetKind } = useChartPalette();
   const sorted = [...byType].sort((a, b) => b.valueCents - a.valueCents);
-  const pctByLabel = new Map(sorted.map((e) => [ASSET_KIND_LABELS[e.kind], e.pct]));
+  const pctByLabel = new Map(sorted.map((e) => [assetKindLabel(e.kind, t), e.pct]));
+  // Treemap layout callbacks expose a transformed `value` — keep cents keyed by label.
+  const centsByLabel = new Map(sorted.map((e) => [assetKindLabel(e.kind, t), e.valueCents]));
 
   const data = {
     name: 'root',
     children: sorted.map((entry) => ({
-      name: ASSET_KIND_LABELS[entry.kind],
+      name: assetKindLabel(entry.kind, t),
       value: entry.valueCents,
     })),
   };
 
   const leafName = (d: TreemapNode) => d.path[d.path.length - 1] ?? '';
+
+  function formatLeaf(name: string): string {
+    const cents = centsByLabel.get(name);
+    return cents == null ? '' : formatMoney(cents, currency, lng);
+  }
 
   return (
     <Treemap
@@ -36,8 +48,8 @@ export function AllocationTreemapChart({ byType, currency }: AllocationTreemapCh
       // category keeps its palette colour regardless of internal sort order.
       scale={{
         color: {
-          domain: sorted.map((e) => ASSET_KIND_LABELS[e.kind]),
-          range: sorted.map((e) => ASSET_KIND_COLORS[e.kind]),
+          domain: sorted.map((e) => assetKindLabel(e.kind, t)),
+          range: sorted.map((e) => assetKind[e.kind]),
         },
       }}
       style={{
@@ -45,7 +57,9 @@ export function AllocationTreemapChart({ byType, currency }: AllocationTreemapCh
         lineWidth: 2,
         labelText: (d: TreemapNode) => {
           const name = leafName(d);
-          return name === 'root' ? '' : `${name}\n${formatMoney(d.value, currency)}`;
+          if (name === 'root') return '';
+          const amount = formatLeaf(name);
+          return amount ? `${name}\n${amount}` : name;
         },
         labelFill: '#fff',
         labelFontSize: 12,
@@ -59,10 +73,18 @@ export function AllocationTreemapChart({ byType, currency }: AllocationTreemapCh
         title: (d: TreemapNode) => leafName(d),
         items: [
           (d: TreemapNode) => {
-            const pct = pctByLabel.get(leafName(d));
+            const name = leafName(d);
+            const pct = pctByLabel.get(name);
             return {
-              name: 'Valeur',
-              value: `${formatMoney(d.value, currency)}${pct != null ? ` · ${(pct * 100).toFixed(1)}%` : ''}`,
+              name: t('assetDetail.value'),
+              value: `${formatLeaf(name)}${
+                pct != null
+                  ? ` · ${new Intl.NumberFormat(lng.startsWith('en') ? 'en-GB' : 'fr-FR', {
+                      style: 'percent',
+                      maximumFractionDigits: 1,
+                    }).format(pct)}`
+                  : ''
+              }`,
             };
           },
         ],

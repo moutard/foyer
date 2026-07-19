@@ -2,15 +2,16 @@ import { Layout, Menu, Dropdown, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import {
   WalletOutlined,
-  BankOutlined,
   TeamOutlined,
   SettingOutlined,
   LogoutOutlined,
   MoreOutlined,
   PieChartOutlined,
   FundProjectionScreenOutlined,
+  FieldTimeOutlined,
 } from '@ant-design/icons';
 import { Link, Outlet, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../context/AuthContext';
 import { AssistantWidget } from '../assistant/AssistantWidget';
 import { Logo } from '../common/Logo';
@@ -18,25 +19,39 @@ import { MemberAvatar } from '../common/MemberAvatar';
 
 const { Sider, Content } = Layout;
 
-const NAV_ITEMS: MenuProps['items'] = [
-  { key: '/', icon: <WalletOutlined />, label: <Link to="/">Patrimoine</Link> },
-  { key: '/budget', icon: <PieChartOutlined />, label: <Link to="/budget">Budget</Link> },
-  { key: '/liabilities', icon: <BankOutlined />, label: <Link to="/liabilities">Crédits</Link> },
-  { key: '/plan', icon: <FundProjectionScreenOutlined />, label: <Link to="/plan">Plan</Link> },
-  { key: '/family', icon: <TeamOutlined />, label: <Link to="/family">Famille</Link> },
-  { key: '/settings', icon: <SettingOutlined />, label: <Link to="/settings">Paramètres</Link> },
-];
-
 export function AppLayout() {
+  const { t } = useTranslation();
   const location = useLocation();
   const { user, logout } = useAuth();
 
+  const navItems: MenuProps['items'] = [
+    { key: '/', icon: <WalletOutlined />, label: <Link to="/">{t('nav.portfolio')}</Link> },
+    { key: '/budget', icon: <PieChartOutlined />, label: <Link to="/budget">{t('nav.budget')}</Link> },
+    {
+      key: '/plan',
+      icon: <FundProjectionScreenOutlined />,
+      label: <Link to="/plan">{t('nav.plan')}</Link>,
+    },
+    {
+      key: '/timeline',
+      icon: <FieldTimeOutlined />,
+      label: <Link to="/timeline">{t('nav.timeline')}</Link>,
+    },
+    { key: '/family', icon: <TeamOutlined />, label: <Link to="/family">{t('nav.family')}</Link> },
+    {
+      key: '/settings',
+      icon: <SettingOutlined />,
+      label: <Link to="/settings">{t('nav.settings')}</Link>,
+    },
+  ];
+
   const selectedKey =
-    NAV_ITEMS?.find((item) => item && location.pathname.startsWith(item.key as string) && item.key !== '/')
-      ?.key ?? '/';
+    navItems?.find(
+      (item) => item && location.pathname.startsWith(item.key as string) && item.key !== '/',
+    )?.key ?? '/';
 
   const userMenuItems: MenuProps['items'] = [
-    { key: 'logout', icon: <LogoutOutlined />, label: 'Se déconnecter', onClick: () => logout() },
+    { key: 'logout', icon: <LogoutOutlined />, label: t('nav.logout'), onClick: () => logout() },
   ];
 
   return (
@@ -49,7 +64,7 @@ export function AppLayout() {
           <Menu
             mode="inline"
             selectedKeys={[typeof selectedKey === 'string' ? selectedKey : '/']}
-            items={NAV_ITEMS}
+            items={navItems}
             style={{ border: 'none', flex: 1 }}
           />
           <Dropdown menu={{ items: userMenuItems }} placement="topRight" trigger={['click']}>

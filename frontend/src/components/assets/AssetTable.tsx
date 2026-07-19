@@ -1,12 +1,14 @@
-import { Table, Space, Typography, Progress, Dropdown, Button, Avatar, Tooltip } from 'antd';
+import { Table, Space, Typography, Progress, Dropdown, Button, Avatar } from 'antd';
 import type { MenuProps, TableColumnsType } from 'antd';
 import { MoreOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import type { AssetDTO, Currency } from '@finance/shared';
 import { AssetKindTag } from '../common/AssetKindTag';
+import { TypeTag } from '../common/TypeTag';
 import { MoneyValue, formatPercent } from '../common/MoneyValue';
 import { MemberAvatar } from '../common/MemberAvatar';
-import { ASSET_KIND_COLORS } from '../../theme/chartColors';
+import { useChartPalette } from '../../theme/chartColors';
 
 interface AssetTableProps {
   assets: AssetDTO[];
@@ -28,30 +30,43 @@ export function AssetTable({
   includeType = true,
   showHeader = true,
 }: AssetTableProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
+  const { assetKind } = useChartPalette();
 
   const columns: TableColumnsType<AssetDTO> = [
     {
-      title: 'Nom',
+      title: t('common.name'),
       dataIndex: 'name',
+      width: 220,
+      ellipsis: true,
       sorter: (a, b) => a.name.localeCompare(b.name),
-      render: (name: string) => <Typography.Text strong>{name}</Typography.Text>,
+      render: (name: string) => (
+        <Typography.Text strong ellipsis={{ tooltip: name }}>
+          {name}
+        </Typography.Text>
+      ),
     },
     ...(includeType
       ? [
           {
-            title: 'Type',
+            title: t('common.type'),
             dataIndex: 'kind',
             width: 200,
             sorter: (a: AssetDTO, b: AssetDTO) => a.kind.localeCompare(b.kind),
-            render: (kind: AssetDTO['kind']) => <AssetKindTag kind={kind} />,
+            render: (kind: AssetDTO['kind'], asset: AssetDTO) => (
+              <Space size={4} wrap={false}>
+                <AssetKindTag kind={kind} />
+                {asset.envelope && <TypeTag>{asset.envelope}</TypeTag>}
+              </Space>
+            ),
           },
         ]
       : []),
     {
-      title: 'Répartition',
+      title: t('assetTable.allocation'),
       key: 'distribution',
-      width: 150,
+      width: 120,
       sorter: (a, b) => a.valueInDisplayCurrencyCents - b.valueInDisplayCurrencyCents,
       render: (_, asset) => {
         const pct = totalAssetsCents !== 0 ? asset.valueInDisplayCurrencyCents / totalAssetsCents : 0;
@@ -62,7 +77,7 @@ export function AssetTable({
               size={22}
               percent={Math.round(pct * 100)}
               showInfo={false}
-              strokeColor={ASSET_KIND_COLORS[asset.kind]}
+              strokeColor={assetKind[asset.kind]}
             />
             <span>{(pct * 100).toFixed(1)}%</span>
           </Space>
@@ -70,29 +85,29 @@ export function AssetTable({
       },
     },
     {
-      title: 'Propriétaires',
+      title: t('assetTable.owners'),
       key: 'owners',
-      width: 140,
+      width: 120,
       render: (_, asset) => (
         <Avatar.Group max={{ count: 3 }}>
           {asset.owners.map((owner) => (
-            <Tooltip key={owner.familyMemberId} title={`${owner.firstName} ${owner.lastName}`}>
-              <MemberAvatar
-                avatar={owner.avatar}
-                firstName={owner.firstName}
-                lastName={owner.lastName}
-                size="small"
-              />
-            </Tooltip>
+            <MemberAvatar
+              key={owner.familyMemberId}
+              avatar={owner.avatar}
+              firstName={owner.firstName}
+              lastName={owner.lastName}
+              size="small"
+              showTooltip
+            />
           ))}
         </Avatar.Group>
       ),
     },
     {
-      title: 'Valeur',
+      title: t('assetTable.value'),
       key: 'value',
       align: 'right',
-      width: 160,
+      width: 140,
       defaultSortOrder: 'descend',
       sorter: (a, b) => a.valueInDisplayCurrencyCents - b.valueInDisplayCurrencyCents,
       render: (_, asset) => (
@@ -112,15 +127,15 @@ export function AssetTable({
       title: 'P&L',
       key: 'pnl',
       align: 'right',
-      width: 150,
+      width: 130,
       sorter: (a, b) => a.allTimeChangeInDisplayCurrencyCents - b.allTimeChangeInDisplayCurrencyCents,
       render: (_, asset) => <MoneyValue cents={asset.allTimeChangeCents} currency={asset.currency} signed />,
     },
     {
-      title: 'Var. totale',
+      title: t('assetTable.totalVar'),
       key: 'change-pct',
       align: 'right',
-      width: 120,
+      width: 110,
       sorter: (a, b) => (a.allTimeChangePct ?? 0) - (b.allTimeChangePct ?? 0),
       render: (_, asset) => {
         const pct = asset.allTimeChangePct;
@@ -131,10 +146,11 @@ export function AssetTable({
     {
       key: 'actions',
       width: 56,
+      fixed: 'right',
       render: (_, asset) => {
         const items: MenuProps['items'] = [
-          { key: 'edit', label: 'Modifier', onClick: () => onEdit(asset) },
-          { key: 'archive', label: 'Archiver', danger: true, onClick: () => onArchive(asset) },
+          { key: 'edit', label: t('common.edit'), onClick: () => onEdit(asset) },
+          { key: 'archive', label: t('common.archive'), danger: true, onClick: () => onArchive(asset) },
         ];
         return (
           <Dropdown menu={{ items }} trigger={['click']}>
@@ -145,13 +161,16 @@ export function AssetTable({
     },
   ];
 
+  // Keep a usable column layout; scroll horizontally instead of crushing cells.
+  const scrollX = includeType ? 1100 : 900;
+
   return (
     <Table<AssetDTO>
       rowKey="id"
       dataSource={assets}
       pagination={false}
       showHeader={showHeader}
-      tableLayout="fixed"
+      scroll={{ x: scrollX }}
       onRow={(asset) => ({ onClick: () => navigate(`/assets/${asset.id}`), style: { cursor: 'pointer' } })}
       columns={columns}
     />

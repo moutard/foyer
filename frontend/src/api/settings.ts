@@ -21,6 +21,17 @@ export function useUpdateSettings() {
   });
 }
 
+export function useCompleteOnboarding() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<SettingsDTO>('/settings/onboarding/complete'),
+    onSuccess: (data) => {
+      queryClient.setQueryData(['settings'], data);
+      queryClient.invalidateQueries({ queryKey: ['settings'] });
+    },
+  });
+}
+
 export function useDatabaseInfo() {
   return useQuery({
     queryKey: ['settings', 'database'],

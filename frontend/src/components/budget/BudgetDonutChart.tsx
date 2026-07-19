@@ -1,6 +1,6 @@
 import { Pie } from '@ant-design/plots';
 import type { BudgetCategoryDTO, Currency } from '@finance/shared';
-import { CHART_INK } from '../../theme/chartColors';
+import { useChartPalette } from '../../theme/chartColors';
 import { formatMoney } from '../common/MoneyValue';
 
 interface BudgetDonutChartProps {
@@ -10,6 +10,7 @@ interface BudgetDonutChartProps {
 }
 
 export function BudgetDonutChart({ categories, currency, mode }: BudgetDonutChartProps) {
+  const { chartInk } = useChartPalette();
   const data = categories
     .filter((c) => (mode === 'monthly' ? c.monthlyTotalCents : c.annualTotalCents) > 0)
     .map((c) => ({
@@ -37,7 +38,7 @@ export function BudgetDonutChart({ categories, currency, mode }: BudgetDonutChar
           position: 'bottom',
           rowPadding: 4,
           itemLabelFontSize: 12,
-          itemLabelFill: CHART_INK,
+          itemLabelFill: chartInk,
         },
       }}
       tooltip={{

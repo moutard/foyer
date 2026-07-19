@@ -3,8 +3,7 @@ import { z } from 'zod';
 import { ASSET_KINDS, CURRENCIES, type CreateAssetInput } from '@finance/shared';
 import { requireAuth } from '../../middleware/requireAuth';
 import { asyncHandler } from '../../utils/asyncHandler';
-import { analyzeStatement } from './import.service';
-import { createAsset } from '../assets/assets.service';
+import { analyzeStatement, createImportedAssets } from './import.service';
 
 export const importRouter = Router();
 importRouter.use(requireAuth);
@@ -15,8 +14,7 @@ importRouter.post(
   '/analyze',
   asyncHandler(async (req, res) => {
     const { fileBase64 } = analyzeSchema.parse(req.body);
-    const proposals = await analyzeStatement(fileBase64);
-    res.json({ proposals });
+    res.json(await analyzeStatement(fileBase64));
   }),
 );
 
@@ -33,19 +31,21 @@ const createAssetSchema = z.object({
   quantity: z.string().nullish(),
   unitPriceCents: z.number().int().nullish(),
   currentValueCents: z.number().int().nullish(),
+  envelope: z.string().nullish(),
+  isin: z.string().nullish(),
   notes: z.string().nullish(),
   owners: z.array(ownerSchema),
 });
 
-const createSchema = z.object({ assets: z.array(createAssetSchema).min(1) });
+const createSchema = z.object({
+  asOfDate: z.string().nullish(),
+  assets: z.array(createAssetSchema).min(1),
+});
 
 importRouter.post(
   '/create',
   asyncHandler(async (req, res) => {
-    const { assets } = createSchema.parse(req.body);
-    for (const asset of assets) {
-      createAsset(asset as CreateAssetInput);
-    }
-    res.status(201).json({ created: assets.length });
+    const { asOfDate, assets } = createSchema.parse(req.body);
+    res.status(201).json(createImportedAssets(asOfDate, assets as CreateAssetInput[]));
   }),
 );

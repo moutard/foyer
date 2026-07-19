@@ -1,10 +1,9 @@
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, gte, lt } from 'drizzle-orm';
 import type { AssetDTO, AssetOwnerDTO, AssetValueHistoryPointDTO, CreateAssetInput, UpdateAssetInput } from '@finance/shared';
 import { db } from '../../db/client';
 import { assetOwners, assetValueHistory, assets, familyMembers, liabilities } from '../../db/schema';
 import { convert } from '../../utils/currency';
 import { getDisplayCurrency } from '../settings/settings.service';
-import { isSameUtcDay } from '../../utils/dates';
 import { AppError } from '../../utils/AppError';
 
 type AssetRow = typeof assets.$inferSelect;
@@ -82,6 +81,8 @@ function toDTO(asset: AssetRow): AssetDTO {
     allTimeChangeCents: changeCents,
     allTimeChangeInDisplayCurrencyCents: convert(changeCents, asset.currency, displayCurrency),
     allTimeChangePct: changePct,
+    envelope: asset.envelope,
+    isin: asset.isin,
     notes: asset.notes,
     archived: asset.archived,
     owners: getOwners(asset.id),
@@ -115,23 +116,79 @@ function assertValuationConsistent(input: {
   }
 }
 
+function startOfUtcDay(date: Date): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+
 /**
- * Records a value snapshot. To keep the history chart at a sensible daily
- * granularity, if a point already exists for today it is updated in place
- * rather than stacking a second same-day point.
+ * Records a value snapshot at `date` (default now). To keep the history chart at
+ * a sensible daily granularity, if a point already exists on that day it is
+ * updated in place rather than stacking a second same-day point. Dating in the
+ * past lets imported (old) statements build up the history.
  */
-function recordHistoryPoint(assetId: number, asset: {
-  quantity: string | null;
-  unitPriceCents: number | null;
-  currentValueCents: number | null;
-  valuationType: string;
-}) {
+function recordHistoryPoint(
+  assetId: number,
+  asset: {
+    quantity: string | null;
+    unitPriceCents: number | null;
+    currentValueCents: number | null;
+    valuationType: string;
+  },
+  date: Date = new Date(),
+) {
   const values = {
     quantity: asset.quantity ?? null,
     unitPriceCents: asset.unitPriceCents ?? null,
     currentValueCents: asset.currentValueCents ?? null,
     computedValueCents: computeValueCents(asset),
   };
+
+  const dayStart = startOfUtcDay(date);
+  const dayEnd = new Date(dayStart.getTime() + 86_400_000);
+  const sameDay = db
+    .select()
+    .from(assetValueHistory)
+    .where(
+      and(
+        eq(assetValueHistory.assetId, assetId),
+        gte(assetValueHistory.recordedAt, dayStart),
+        lt(assetValueHistory.recordedAt, dayEnd),
+      ),
+    )
+    .limit(1)
+    .get();
+
+  if (sameDay) {
+    db.update(assetValueHistory)
+      .set({ ...values, recordedAt: date })
+      .where(eq(assetValueHistory.id, sameDay.id))
+      .run();
+  } else {
+    db.insert(assetValueHistory).values({ assetId, ...values, recordedAt: date }).run();
+  }
+}
+
+/** Finds a non-archived asset by its ISIN (for import de-duplication). */
+export function getAssetByIsin(isin: string): AssetRow | undefined {
+  return db
+    .select()
+    .from(assets)
+    .where(and(eq(assets.isin, isin), eq(assets.archived, false)))
+    .get();
+}
+
+/**
+ * Adds a dated value point to an existing asset (used when re-importing a
+ * statement). If the point is the most recent, the asset's current value is
+ * updated to match. Returns the refreshed asset.
+ */
+export function recordValueAt(
+  assetId: number,
+  values: { quantity: string | null; unitPriceCents: number | null; currentValueCents: number | null },
+  date: Date,
+): AssetDTO {
+  const asset = getAssetOrThrow(assetId);
+  recordHistoryPoint(assetId, { ...values, valuationType: asset.valuationType }, date);
 
   const latest = db
     .select()
@@ -140,15 +197,18 @@ function recordHistoryPoint(assetId: number, asset: {
     .orderBy(desc(assetValueHistory.recordedAt))
     .limit(1)
     .get();
-
-  if (latest && isSameUtcDay(latest.recordedAt, new Date())) {
-    db.update(assetValueHistory)
-      .set({ ...values, recordedAt: new Date() })
-      .where(eq(assetValueHistory.id, latest.id))
+  if (latest && latest.recordedAt.getTime() <= date.getTime()) {
+    db.update(assets)
+      .set({
+        quantity: values.quantity,
+        unitPriceCents: values.unitPriceCents,
+        currentValueCents: values.currentValueCents,
+        updatedAt: new Date(),
+      })
+      .where(eq(assets.id, assetId))
       .run();
-  } else {
-    db.insert(assetValueHistory).values({ assetId, ...values }).run();
   }
+  return getAsset(assetId);
 }
 
 export function listAssets(includeArchived = false): AssetDTO[] {
@@ -170,7 +230,7 @@ export function getAsset(id: number): AssetDTO {
   return toDTO(getAssetOrThrow(id));
 }
 
-export function createAsset(input: CreateAssetInput): AssetDTO {
+export function createAsset(input: CreateAssetInput, asOfDate?: Date): AssetDTO {
   assertValuationConsistent(input);
   assertOwnersValid(input.owners);
 
@@ -184,6 +244,8 @@ export function createAsset(input: CreateAssetInput): AssetDTO {
       quantity: input.quantity ?? null,
       unitPriceCents: input.unitPriceCents ?? null,
       currentValueCents: input.currentValueCents ?? null,
+      envelope: input.envelope ?? null,
+      isin: input.isin ?? null,
       notes: input.notes ?? null,
     })
     .returning()
@@ -193,7 +255,7 @@ export function createAsset(input: CreateAssetInput): AssetDTO {
     .values(input.owners.map((o) => ({ assetId: asset.id, familyMemberId: o.familyMemberId, ownershipBps: o.ownershipBps })))
     .run();
 
-  recordHistoryPoint(asset.id, asset);
+  recordHistoryPoint(asset.id, asset, asOfDate);
 
   return toDTO(asset);
 }
@@ -221,6 +283,8 @@ export function updateAsset(id: number, input: UpdateAssetInput): AssetDTO {
       quantity: merged.quantity,
       unitPriceCents: merged.unitPriceCents,
       currentValueCents: merged.currentValueCents,
+      envelope: input.envelope !== undefined ? input.envelope : existing.envelope,
+      isin: input.isin !== undefined ? input.isin : existing.isin,
       notes: input.notes !== undefined ? input.notes : existing.notes,
       updatedAt: new Date(),
     })

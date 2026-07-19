@@ -4,6 +4,8 @@ import { exchangeRates } from '../db/schema';
 import { convert } from './currency';
 
 beforeAll(() => {
+  // Isolate from other test files that share this database.
+  db.delete(exchangeRates).run();
   db.insert(exchangeRates)
     .values([
       { baseCurrency: 'EUR', quoteCurrency: 'GBP', rate: 0.85, asOfDate: '2026-01-01', source: 'seed' },

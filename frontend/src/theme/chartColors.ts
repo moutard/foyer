@@ -1,44 +1,48 @@
+import { useMemo } from 'react';
 import type { AssetKind } from '@finance/shared';
-import { ACTIVE } from './brand';
+import type { Brand } from './brand';
+import { useBrand } from './useBrand';
 
 /** Fixed-order categorical palette (CVD-safe), from the active brand. */
-export const CATEGORICAL_COLORS = ACTIVE.categorical;
+export function categoricalColors(brand: Brand): Brand['categorical'] {
+  return brand.categorical;
+}
 
-export const ASSET_KIND_COLORS: Record<AssetKind, string> = {
-  real_estate: CATEGORICAL_COLORS[0],
-  investment_account: CATEGORICAL_COLORS[1],
-  cash: CATEGORICAL_COLORS[2],
-  crypto: CATEGORICAL_COLORS[3],
-  startup_equity: CATEGORICAL_COLORS[4],
-  pension: CATEGORICAL_COLORS[5],
-  other: CATEGORICAL_COLORS[6],
-};
+export function assetKindColors(brand: Brand): Record<AssetKind, string> {
+  const colors = brand.categorical;
+  return {
+    real_estate: colors[0],
+    investment_account: colors[1],
+    cash: colors[2],
+    crypto: colors[3],
+    startup_equity: colors[4],
+    pension: colors[5],
+    other: colors[6],
+  };
+}
 
-export const ASSET_KIND_LABELS: Record<AssetKind, string> = {
-  real_estate: 'Immobilier',
-  investment_account: "Compte d'investissement",
-  cash: 'Épargne / Cash',
-  crypto: 'Crypto',
-  startup_equity: 'Startup',
-  pension: 'Retraite',
-  other: 'Autre',
-};
+export function chartPalette(brand: Brand) {
+  return {
+    primary: brand.primary,
+    accent: brand.accent,
+    wordmark: brand.wordmark,
+    bgLayout: brand.bgLayout,
+    bgContainer: brand.bgContainer,
+    bubble: brand.bubble,
+    sequential: brand.sequential,
+    success: brand.success,
+    danger: brand.danger,
+    chartInk: brand.chartInk,
+    chartGrid: brand.chartGrid,
+    dark: brand.dark,
+    categorical: brand.categorical,
+    assetKind: assetKindColors(brand),
+  };
+}
 
-// --- Brand palette (derived from the active brand) ---------------------------
-export const BRAND_PRIMARY = ACTIVE.primary;
-export const BRAND_ACCENT = ACTIVE.accent;
-export const BRAND_DEEP = ACTIVE.wordmark;
-export const BRAND_CREAM = ACTIVE.bgLayout;
-export const BRAND_SURFACE = ACTIVE.bgContainer;
-export const BRAND_BUBBLE = ACTIVE.bubble;
+export type ChartPalette = ReturnType<typeof chartPalette>;
 
-/** Single-hue sequential ramp used for the net worth / value line charts. */
-export const SEQUENTIAL_BRAND = ACTIVE.sequential;
-
-export const SUCCESS_COLOR = ACTIVE.success;
-export const DANGER_COLOR = ACTIVE.danger;
-
-/** Chart axis/label ink and gridlines, tuned to the brand's surface. */
-export const CHART_INK = ACTIVE.chartInk;
-export const CHART_GRID = ACTIVE.chartGrid;
-export const IS_DARK = ACTIVE.dark;
+export function useChartPalette(): ChartPalette {
+  const brand = useBrand();
+  return useMemo(() => chartPalette(brand), [brand]);
+}

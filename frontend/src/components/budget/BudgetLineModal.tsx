@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Modal, Form, Input, InputNumber, Select, Radio, Alert } from 'antd';
+import { useTranslation } from 'react-i18next';
 import { CURRENCIES } from '@finance/shared';
 import type { BudgetCategoryDTO, BudgetLineDTO } from '@finance/shared';
 import { useCreateBudgetLine, useUpdateBudgetLine } from '../../api/budget';
@@ -10,6 +11,8 @@ interface BudgetLineModalProps {
   categories: BudgetCategoryDTO[];
   categoryId?: number;
   line?: BudgetLineDTO;
+  /** When set, the line belongs to that month (not the recurring plan). */
+  monthId?: number | null;
   defaultCurrency: string;
 }
 
@@ -28,13 +31,16 @@ export function BudgetLineModal({
   categories,
   categoryId,
   line,
+  monthId = null,
   defaultCurrency,
 }: BudgetLineModalProps) {
+  const { t } = useTranslation();
   const [form] = Form.useForm<FormValues>();
   const createMutation = useCreateBudgetLine();
   const updateMutation = useUpdateBudgetLine();
   const isEditing = !!line;
   const isPending = createMutation.isPending || updateMutation.isPending;
+  const isMonthBudget = monthId != null || line?.monthId != null;
 
   useEffect(() => {
     if (!open) {
@@ -65,19 +71,19 @@ export function BudgetLineModal({
       label: values.label ?? null,
       amountCents: Math.round(values.amount * 100),
       currency: values.currency,
-      recurrence: values.recurrence,
+      recurrence: isMonthBudget ? ('monthly' as const) : values.recurrence,
       notes: values.notes ?? null,
     };
     if (isEditing) {
       updateMutation.mutate({ id: line!.id, input: shared }, { onSuccess: onClose });
     } else {
-      createMutation.mutate(shared, { onSuccess: onClose });
+      createMutation.mutate({ ...shared, monthId }, { onSuccess: onClose });
     }
   }
 
   return (
     <Modal
-      title={isEditing ? 'Modifier la dépense' : 'Ajouter une dépense'}
+      title={isEditing ? t('budget.editLine') : t('budget.addLine')}
       open={open}
       onCancel={onClose}
       onOk={() => form.submit()}
@@ -85,29 +91,31 @@ export function BudgetLineModal({
       destroyOnClose
     >
       <Form<FormValues> form={form} layout="vertical" onFinish={handleSubmit}>
-        <Form.Item name="categoryId" label="Catégorie" rules={[{ required: true }]}>
+        <Form.Item name="categoryId" label={t('budget.category')} rules={[{ required: true }]}>
           <Select options={categories.map((c) => ({ value: c.id, label: c.name }))} />
         </Form.Item>
-        <Form.Item name="label" label="Libellé">
-          <Input placeholder="ex: Loyer, Courses…" />
+        <Form.Item name="label" label={t('common.label')}>
+          <Input placeholder={t('budget.labelPlaceholder')} />
         </Form.Item>
-        <Form.Item name="amount" label="Montant" rules={[{ required: true }]}>
+        <Form.Item name="amount" label={t('budget.amount')} rules={[{ required: true }]}>
           <InputNumber<number> style={{ width: '100%' }} min={0} step={10} precision={2} />
         </Form.Item>
-        <Form.Item name="currency" label="Devise" rules={[{ required: true }]}>
+        <Form.Item name="currency" label={t('common.currency')} rules={[{ required: true }]}>
           <Select options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
         </Form.Item>
-        <Form.Item name="recurrence" label="Récurrence" rules={[{ required: true }]}>
-          <Radio.Group optionType="button">
-            <Radio.Button value="monthly">Mensuel</Radio.Button>
-            <Radio.Button value="annual">Annuel</Radio.Button>
-          </Radio.Group>
-        </Form.Item>
-        <Form.Item name="notes" label="Notes">
+        {!isMonthBudget && (
+          <Form.Item name="recurrence" label={t('budget.recurrence')} rules={[{ required: true }]}>
+            <Radio.Group optionType="button">
+              <Radio.Button value="monthly">{t('budget.monthly')}</Radio.Button>
+              <Radio.Button value="annual">{t('budget.annual')}</Radio.Button>
+            </Radio.Group>
+          </Form.Item>
+        )}
+        <Form.Item name="notes" label={t('common.notes')}>
           <Input.TextArea rows={2} />
         </Form.Item>
         {(createMutation.isError || updateMutation.isError) && (
-          <Alert type="error" showIcon message="Une erreur est survenue lors de l'enregistrement" />
+          <Alert type="error" showIcon message={t('common.saveError')} />
         )}
       </Form>
     </Modal>

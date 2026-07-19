@@ -1,7 +1,14 @@
-import type { AssetKind, Currency, ImportedAssetProposalDTO } from '@finance/shared';
+import type {
+  AnalyzeStatementResultDTO,
+  AssetKind,
+  CreateAssetInput,
+  Currency,
+  CreateImportedAssetsResultDTO,
+  ImportedAssetProposalDTO,
+} from '@finance/shared';
 import { CURRENCIES } from '@finance/shared';
-import { config } from '../../config';
-import { getAssistantStatus } from '../assistant/assistant.service';
+import { callOllamaJson, requireOllamaReady } from '../assistant/ollama';
+import { createAsset, getAssetByIsin, recordValueAt } from '../assets/assets.service';
 import { AppError } from '../../utils/AppError';
 import { extractLayoutText } from './pdf';
 
@@ -50,14 +57,25 @@ function normalizeCurrency(value: string | null | undefined): Currency {
   return (CURRENCIES as string[]).includes(upper) ? (upper as Currency) : 'EUR';
 }
 
+const ISIN_RE = /[A-Z]{2}[A-Z0-9]{9}[0-9]/;
+
 function cleanIsin(value: string | null | undefined): string | null {
   if (!value) return null;
-  const match = value.toUpperCase().match(/[A-Z]{2}[A-Z0-9]{9}[0-9]/);
+  const match = value.toUpperCase().match(ISIN_RE);
   return match ? match[0] : null;
 }
 
+/** Strips an inline ISIN (and its parentheses) from a label. */
+function cleanName(rawName: string): string {
+  return rawName
+    .replace(/\(?\s*[A-Z]{2}[A-Z0-9]{9}[0-9]\s*\)?/g, '')
+    .replace(/[\s|(),*-]+$/g, '')
+    .trim();
+}
+
 function toProposal(raw: RawHolding): ImportedAssetProposalDTO | null {
-  const name = (raw.name ?? '').trim();
+  const rawName = (raw.name ?? '').trim();
+  const name = cleanName(rawName) || rawName;
   if (!name) return null;
 
   const currency = normalizeCurrency(raw.currency);
@@ -93,7 +111,7 @@ function toProposal(raw: RawHolding): ImportedAssetProposalDTO | null {
 
   return {
     name,
-    isin: cleanIsin(raw.isin),
+    isin: cleanIsin(raw.isin) ?? cleanIsin(rawName),
     kind: 'investment_account',
     valuationType: 'quantity',
     currency,
@@ -104,33 +122,26 @@ function toProposal(raw: RawHolding): ImportedAssetProposalDTO | null {
   };
 }
 
-async function callOllamaJson(prompt: string): Promise<string> {
-  const response = await fetch(`${config.ollamaBaseUrl}/api/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: config.ollamaModel,
-      format: 'json',
-      stream: false,
-      options: { temperature: 0 },
-      messages: [{ role: 'user', content: prompt }],
-    }),
-  });
-  if (!response.ok) {
-    throw AppError.badRequest(`Ollama a répondu ${response.status}`);
-  }
-  const data = (await response.json()) as { message?: { content?: string } };
-  return data.message?.content ?? '';
+/** Tax wrapper detection — deterministic regex is more reliable than a small LLM here. */
+function detectEnvelope(text: string): string | null {
+  if (/PEA[\s-]?PME/i.test(text)) return 'PEA-PME';
+  if (/\bPEA\b/i.test(text)) return 'PEA';
+  if (/assurance[\s-]?vie/i.test(text)) return 'Assurance-vie';
+  if (/compte[\s-]?titres?\s+ordinaire|\bCTO\b/i.test(text)) return 'CTO';
+  return null;
 }
 
-export async function analyzeStatement(fileBase64: string): Promise<ImportedAssetProposalDTO[]> {
-  const status = await getAssistantStatus();
-  if (!status.available) {
-    throw AppError.badRequest("Ollama n'est pas démarré (http://localhost:11434 injoignable).");
-  }
-  if (!status.modelReady) {
-    throw AppError.badRequest(`Le modèle « ${status.model} » n'est pas installé (ollama pull ${status.model}).`);
-  }
+/** Valuation date detection ("Valorisé au 30/06/2026" → 2026-06-30). */
+function detectStatementDate(text: string): string | null {
+  const m =
+    text.match(/valoris[ée]s?\s+au\s+(\d{2})\/(\d{2})\/(\d{4})/i) ||
+    text.match(/\bau\s+(\d{2})\/(\d{2})\/(\d{4})/i) ||
+    text.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+}
+
+export async function analyzeStatement(fileBase64: string): Promise<AnalyzeStatementResultDTO> {
+  await requireOllamaReady();
 
   const buffer = Buffer.from(fileBase64, 'base64');
   const text = await extractLayoutText(buffer);
@@ -147,5 +158,45 @@ export async function analyzeStatement(fileBase64: string): Promise<ImportedAsse
   }
 
   const holdings = Array.isArray(parsed) ? parsed : (parsed.holdings ?? []);
-  return holdings.map(toProposal).filter((p): p is ImportedAssetProposalDTO => p !== null);
+  const proposals = holdings.map(toProposal).filter((p): p is ImportedAssetProposalDTO => p !== null);
+  return {
+    proposals,
+    statementDate: detectStatementDate(text),
+    envelope: detectEnvelope(text),
+  };
+}
+
+/**
+ * Creates the reviewed assets. A holding whose ISIN matches an existing asset
+ * gets a dated value point added (building history) instead of a duplicate;
+ * others are created, dated at the statement date when provided.
+ */
+export function createImportedAssets(
+  asOfDate: string | null | undefined,
+  assets: CreateAssetInput[],
+): CreateImportedAssetsResultDTO {
+  const date = asOfDate ? new Date(asOfDate) : new Date();
+  let created = 0;
+  let updated = 0;
+
+  for (const input of assets) {
+    const existing = input.isin ? getAssetByIsin(input.isin) : undefined;
+    if (existing) {
+      recordValueAt(
+        existing.id,
+        {
+          quantity: input.quantity ?? null,
+          unitPriceCents: input.unitPriceCents ?? null,
+          currentValueCents: input.currentValueCents ?? null,
+        },
+        date,
+      );
+      updated += 1;
+    } else {
+      createAsset(input, date);
+      created += 1;
+    }
+  }
+
+  return { created, updated };
 }

@@ -3,6 +3,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { ensureSchemaPatches } from './ensureSchema';
 import * as schema from './schema';
 import { getConfiguredDbPath } from './location';
 
@@ -37,9 +38,31 @@ let sqlite = open(getConfiguredDbPath());
 export let db = drizzle(sqlite, { schema });
 export type DbClient = typeof db;
 
-/** Brings the current database up to the latest schema (idempotent). */
+/**
+ * Brings the current database up to the latest schema (idempotent). Kept
+ * non-fatal: if the migration journal is out of sync with the actual schema
+ * (e.g. when tables were created via `drizzle-kit push`), we log and continue
+ * rather than crash the whole server on startup. Critical missing pieces are
+ * still applied via ensureSchemaPatches().
+ */
 export function runMigrations() {
-  migrate(db, { migrationsFolder });
+  try {
+    migrate(db, { migrationsFolder });
+  } catch (err) {
+    console.warn(
+      'Migrations non appliquées (schéma probablement déjà à jour via push) :',
+      err instanceof Error ? err.message : err,
+    );
+  }
+  try {
+    ensureSchemaPatches(sqlite);
+  } catch (err) {
+    console.error(
+      'Impossible d’appliquer les correctifs de schéma :',
+      err instanceof Error ? err.message : err,
+    );
+    throw err;
+  }
 }
 
 /** Consistent single-file snapshot of the current database (includes WAL data). */

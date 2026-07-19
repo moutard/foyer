@@ -4,6 +4,7 @@ import type {
   CreateLiabilityInput,
   LiabilityBalanceHistoryPointDTO,
   LiabilityDTO,
+  LiabilityRepaymentType,
   UpdateLiabilityInput,
 } from '@finance/shared';
 import { db } from '../../db/client';
@@ -24,10 +25,12 @@ function toDTO(liability: LiabilityRow): LiabilityDTO {
     name: liability.name,
     kind: liability.kind,
     currency: liability.currency,
+    repaymentType: liability.repaymentType,
     currentBalanceCents: liability.currentBalanceCents,
     originalAmountCents: liability.originalAmountCents,
     interestRateBps: liability.interestRateBps,
     startDate: liability.startDate,
+    dueDate: liability.dueDate,
     termMonths: liability.termMonths,
     linkedAssetId: liability.linkedAssetId,
     linkedAssetName: linkedAsset?.name ?? null,
@@ -44,6 +47,15 @@ function assertLinkedAssetExists(linkedAssetId: number | null | undefined) {
   const asset = db.select().from(assets).where(eq(assets.id, linkedAssetId)).get();
   if (!asset) {
     throw AppError.badRequest('linkedAssetId does not reference an existing asset');
+  }
+}
+
+function assertRepaymentFields(input: {
+  repaymentType: LiabilityRepaymentType;
+  dueDate?: string | null;
+}) {
+  if (input.repaymentType === 'fixed_due_date' && !input.dueDate) {
+    throw AppError.badRequest('dueDate is required for fixed_due_date repayment');
   }
 }
 
@@ -85,6 +97,8 @@ export function getLiability(id: number): LiabilityDTO {
 
 export function createLiability(input: CreateLiabilityInput): LiabilityDTO {
   assertLinkedAssetExists(input.linkedAssetId);
+  const repaymentType = input.repaymentType ?? 'amortising';
+  assertRepaymentFields({ repaymentType, dueDate: input.dueDate });
 
   const liability = db
     .insert(liabilities)
@@ -92,10 +106,12 @@ export function createLiability(input: CreateLiabilityInput): LiabilityDTO {
       name: input.name,
       kind: input.kind,
       currency: input.currency,
+      repaymentType,
       currentBalanceCents: input.currentBalanceCents,
       originalAmountCents: input.originalAmountCents ?? null,
       interestRateBps: input.interestRateBps ?? null,
       startDate: input.startDate ?? null,
+      dueDate: input.dueDate ?? null,
       termMonths: input.termMonths ?? null,
       linkedAssetId: input.linkedAssetId ?? null,
       notes: input.notes ?? null,
@@ -114,6 +130,10 @@ export function updateLiability(id: number, input: UpdateLiabilityInput): Liabil
     assertLinkedAssetExists(input.linkedAssetId);
   }
 
+  const repaymentType = input.repaymentType ?? existing.repaymentType;
+  const dueDate = input.dueDate !== undefined ? input.dueDate : existing.dueDate;
+  assertRepaymentFields({ repaymentType, dueDate });
+
   const balanceChanged =
     input.currentBalanceCents !== undefined && input.currentBalanceCents !== existing.currentBalanceCents;
 
@@ -121,10 +141,13 @@ export function updateLiability(id: number, input: UpdateLiabilityInput): Liabil
     .update(liabilities)
     .set({
       name: input.name ?? existing.name,
+      kind: input.kind ?? existing.kind,
+      repaymentType,
       currentBalanceCents: input.currentBalanceCents ?? existing.currentBalanceCents,
       originalAmountCents: input.originalAmountCents !== undefined ? input.originalAmountCents : existing.originalAmountCents,
       interestRateBps: input.interestRateBps !== undefined ? input.interestRateBps : existing.interestRateBps,
       startDate: input.startDate !== undefined ? input.startDate : existing.startDate,
+      dueDate,
       termMonths: input.termMonths !== undefined ? input.termMonths : existing.termMonths,
       linkedAssetId: input.linkedAssetId !== undefined ? input.linkedAssetId : existing.linkedAssetId,
       notes: input.notes !== undefined ? input.notes : existing.notes,
@@ -150,6 +173,7 @@ export function getLiabilityAmortization(id: number): AmortizationDTO | null {
   const liability = getLiabilityOrThrow(id);
   return computeAmortization({
     currency: liability.currency,
+    repaymentType: liability.repaymentType,
     originalAmountCents: liability.originalAmountCents,
     interestRateBps: liability.interestRateBps,
     termMonths: liability.termMonths,

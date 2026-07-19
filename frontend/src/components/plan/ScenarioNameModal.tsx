@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Modal, Form, Input } from 'antd';
+import { useTranslation } from 'react-i18next';
 
 export interface ScenarioNameModalValues {
   name: string;
@@ -24,12 +25,13 @@ export function ScenarioNameModal({
   title,
   defaultName,
   defaultHypothesis,
-  confirmLabel = 'Enregistrer',
+  confirmLabel,
   loading,
   showHypothesis = true,
   onCancel,
   onSubmit,
 }: ScenarioNameModalProps) {
+  const { t } = useTranslation();
   const [form] = Form.useForm<ScenarioNameModalValues>();
 
   useEffect(() => {
@@ -47,7 +49,7 @@ export function ScenarioNameModal({
       open={open}
       onCancel={onCancel}
       onOk={() => form.submit()}
-      okText={confirmLabel}
+      okText={confirmLabel ?? t('common.save')}
       okButtonProps={{ loading }}
       destroyOnClose
     >
@@ -63,19 +65,19 @@ export function ScenarioNameModal({
       >
         <Form.Item
           name="name"
-          label="Nom"
-          rules={[{ required: true, message: 'Indiquez un nom' }, { max: 120 }]}
+          label={t('common.name')}
+          rules={[{ required: true, message: t('scenarioName.nameRequired') }, { max: 120 }]}
         >
           <Input autoFocus />
         </Form.Item>
         {showHypothesis && (
           <Form.Item
             name="hypothesis"
-            label="Hypothèse"
-            extra="Décrivez ce que ce scénario teste (ex. achat en 2029 avec 30 % d'apport)."
+            label={t('scenarioName.hypothesis')}
+            extra={t('scenarioName.hypothesisExtra')}
             rules={[{ max: 2000 }]}
           >
-            <Input.TextArea rows={3} placeholder="ex. Achat maison 500 k€ en 2029, apport 30 %" />
+            <Input.TextArea rows={3} placeholder={t('scenarioName.hypothesisPlaceholder')} />
           </Form.Item>
         )}
       </Form>

@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import { Space, Typography } from 'antd';
+import { useTranslation } from 'react-i18next';
 import type { AssetDTO, AssetKind, Currency } from '@finance/shared';
 import { ASSET_KINDS } from '@finance/shared';
 import { AssetTable } from './AssetTable';
@@ -29,6 +30,7 @@ export function AssetGroupedTable({
   onEdit,
   onArchive,
 }: AssetGroupedTableProps) {
+  const { t } = useTranslation();
   const groups: Group[] = ASSET_KINDS.map((kind) => {
     const groupAssets = assets.filter((a) => a.kind === kind);
     const valueCents = groupAssets.reduce((sum, a) => sum + a.valueInDisplayCurrencyCents, 0);
@@ -72,7 +74,7 @@ export function AssetGroupedTable({
               <Space size={10}>
                 <AssetKindTag kind={group.kind} />
                 <Typography.Text type="secondary">
-                  {group.assets.length} actif{group.assets.length > 1 ? 's' : ''}
+                  {t('assetTable.assetCount', { count: group.assets.length })}
                 </Typography.Text>
               </Space>
               <Space size={16}>

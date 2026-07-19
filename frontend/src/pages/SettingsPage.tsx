@@ -1,27 +1,39 @@
 import { useState } from 'react';
 import { Card, Select, Typography, Button, Table, Space, Spin, Segmented, Input, Alert } from 'antd';
-import { ReloadOutlined, DatabaseOutlined } from '@ant-design/icons';
+import {
+  ReloadOutlined,
+  DatabaseOutlined,
+  FolderOpenOutlined,
+  FileOutlined,
+  SunOutlined,
+  MoonOutlined,
+} from '@ant-design/icons';
 import dayjs from 'dayjs';
+import { useTranslation } from 'react-i18next';
 import { CURRENCIES } from '@finance/shared';
-import type { ExchangeRateDTO } from '@finance/shared';
+import type { Currency, ExchangeRateDTO } from '@finance/shared';
+
+const CURRENCY_SYMBOLS: Record<Currency, string> = {
+  EUR: '€',
+  USD: '$',
+  GBP: '£',
+};
 import {
   useSettings,
   useUpdateSettings,
   useDatabaseInfo,
   useSetDatabaseLocation,
   useResetDatabaseLocation,
+  useBrowseDatabasePath,
 } from '../api/settings';
 import { useExchangeRates, useRefreshExchangeRates } from '../api/exchangeRates';
-import { ACTIVE, BRANDS, setActiveBrand, type BrandKey } from '../theme/brand';
+import { setActiveBrand, type BrandKey } from '../theme/brand';
+import { useBrand } from '../theme/useBrand';
 import { ApiError } from '../api/client';
-import { useBrowseDatabasePath } from '../api/settings';
-import { FolderOpenOutlined, FileOutlined } from '@ant-design/icons';
-
-function Swatch({ color }: { color: string }) {
-  return <span style={{ width: 12, height: 12, borderRadius: 4, background: color, display: 'inline-block' }} />;
-}
+import { resolveAppLanguage, type AppLanguage } from '../i18n';
 
 function DatabaseCard() {
+  const { t } = useTranslation();
   const { data: info, isLoading } = useDatabaseInfo();
   const setLocation = useSetDatabaseLocation();
   const reset = useResetDatabaseLocation();
@@ -50,7 +62,7 @@ function DatabaseCard() {
     setLocation.error instanceof ApiError
       ? setLocation.error.message
       : setLocation.isError
-        ? 'Une erreur est survenue.'
+        ? t('settings.errorGeneric')
         : null;
 
   return (
@@ -58,31 +70,30 @@ function DatabaseCard() {
       title={
         <Space>
           <DatabaseOutlined />
-          Base de données & synchronisation
+          {t('settings.database')}
         </Space>
       }
     >
-      <Typography.Paragraph type="secondary">
-        Placez le fichier de base dans un dossier synchronisé (Dropbox, iCloud Drive, Google Drive…)
-        et indiquez le même fichier sur chaque ordinateur de la famille. Vos données ne transitent par
-        aucun serveur tiers. Une seule personne doit modifier à la fois — en cas d'édition simultanée,
-        votre outil de synchronisation créera une copie « en conflit ».
-      </Typography.Paragraph>
+      <Typography.Paragraph type="secondary">{t('settings.databaseHelp')}</Typography.Paragraph>
 
       {isLoading || !info ? (
         <Spin />
       ) : (
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
           <div>
-            <Typography.Text type="secondary">Emplacement actuel</Typography.Text>
+            <Typography.Text type="secondary">{t('settings.currentLocation')}</Typography.Text>
             <div>
               <Typography.Text code copyable style={{ fontSize: 12 }}>
                 {info.path}
               </Typography.Text>
             </div>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {info.exists ? `${(info.sizeBytes / 1024).toFixed(0)} Ko` : 'Fichier pas encore créé'}
-              {info.isDefault ? ' · emplacement par défaut' : ' · emplacement personnalisé'}
+              {info.exists
+                ? `${(info.sizeBytes / 1024).toFixed(0)} ${t('settings.kb')}`
+                : t('settings.fileNotCreated')}
+              {info.isDefault
+                ? ` · ${t('settings.defaultLocation')}`
+                : ` · ${t('settings.customLocation')}`}
             </Typography.Text>
           </div>
 
@@ -93,19 +104,19 @@ function DatabaseCard() {
                 loading={browse.isPending && browse.variables === 'folder'}
                 onClick={chooseFolder}
               >
-                Choisir un dossier…
+                {t('settings.chooseFolder')}
               </Button>
               <Button
                 icon={<FileOutlined />}
                 loading={browse.isPending && browse.variables === 'file'}
                 onClick={chooseFile}
               >
-                Fichier existant…
+                {t('settings.existingFile')}
               </Button>
             </Space>
             <Space.Compact style={{ width: '100%' }}>
               <Input
-                placeholder="/Users/vous/Dropbox/Foyer/foyer.sqlite"
+                placeholder="/Users/you/Dropbox/Foyer/foyer.sqlite"
                 value={path}
                 onChange={(e) => setPath(e.target.value)}
               />
@@ -115,27 +126,22 @@ function DatabaseCard() {
                 disabled={!path.trim()}
                 onClick={() => setLocation.mutate(path.trim(), { onSuccess: () => setPath('') })}
               >
-                Utiliser cet emplacement
+                {t('settings.useThisLocation')}
               </Button>
             </Space.Compact>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              « Choisir un dossier » propose un nouveau fichier <code>foyer.sqlite</code> ; « Fichier
-              existant » adopte un fichier déjà synchronisé depuis un autre poste.
+              {t('settings.folderHelp')}
             </Typography.Text>
           </div>
 
           {errorMsg && <Alert type="error" showIcon message={errorMsg} />}
           {setLocation.isSuccess && (
-            <Alert
-              type="success"
-              showIcon
-              message="Emplacement mis à jour et appliqué immédiatement (aucun redémarrage nécessaire)."
-            />
+            <Alert type="success" showIcon message={t('settings.locationUpdated')} />
           )}
 
           {!info.isDefault && (
             <Button danger loading={reset.isPending} onClick={() => reset.mutate()}>
-              Rétablir l'emplacement par défaut
+              {t('settings.resetDefault')}
             </Button>
           )}
         </Space>
@@ -145,6 +151,9 @@ function DatabaseCard() {
 }
 
 export function SettingsPage() {
+  const { t, i18n } = useTranslation();
+  const brand = useBrand();
+  const lang = resolveAppLanguage(i18n.language);
   const { data: settings, isLoading: settingsLoading } = useSettings();
   const updateSettings = useUpdateSettings();
   const { data: rates, isLoading: ratesLoading } = useExchangeRates();
@@ -160,65 +169,79 @@ export function SettingsPage() {
 
   return (
     <Space direction="vertical" size={24} style={{ width: '100%' }}>
-      <Card title="Apparence">
-        <Typography.Paragraph type="secondary">
-          Choisissez l'identité visuelle de l'application. Le changement recharge la page.
-        </Typography.Paragraph>
-        <Segmented<BrandKey>
-          value={ACTIVE.key}
-          onChange={(value) => setActiveBrand(value)}
-          options={(Object.keys(BRANDS) as BrandKey[]).map((key) => {
-            const brand = BRANDS[key];
-            return {
-              value: key,
-              label: (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 6px' }}>
-                  <span style={{ display: 'flex', gap: 4 }}>
-                    <Swatch color={brand.primary} />
-                    <Swatch color={brand.accent} />
-                  </span>
-                  <span style={{ textAlign: 'left' }}>
-                    <div style={{ fontWeight: 600, lineHeight: 1.2 }}>{brand.name}</div>
-                    <div style={{ fontSize: 11, opacity: 0.7 }}>
-                      {brand.dark ? 'Sombre & premium' : 'Clair & chaleureux'}
-                    </div>
-                  </span>
-                </div>
-              ),
-            };
-          })}
+      <Card title={t('settings.language')}>
+        <Typography.Paragraph type="secondary">{t('settings.languageHelp')}</Typography.Paragraph>
+        <Segmented<AppLanguage>
+          value={lang}
+          onChange={(value) => void i18n.changeLanguage(value)}
+          options={[
+            { value: 'fr', label: t('settings.langFr') },
+            { value: 'en', label: t('settings.langEn') },
+          ]}
         />
       </Card>
 
-      <Card title="Devise d'affichage">
-        <Typography.Paragraph type="secondary">
-          Le patrimoine total et les graphiques sont convertis dans cette devise.
-        </Typography.Paragraph>
+      <Card title={t('settings.appearance')}>
+        <Typography.Paragraph type="secondary">{t('settings.appearanceHelp')}</Typography.Paragraph>
+        <Segmented<BrandKey>
+          value={brand.key}
+          onChange={(value) => setActiveBrand(value)}
+          options={[
+            {
+              value: 'foyer',
+              label: (
+                <Space size={6}>
+                  <SunOutlined />
+                  {t('settings.themeLight')}
+                </Space>
+              ),
+            },
+            {
+              value: 'foyer_dark',
+              label: (
+                <Space size={6}>
+                  <MoonOutlined />
+                  {t('settings.themeDark')}
+                </Space>
+              ),
+            },
+          ]}
+        />
+      </Card>
+
+      <Card title={t('settings.displayCurrency')}>
+        <Typography.Paragraph type="secondary">{t('settings.displayCurrencyHelp')}</Typography.Paragraph>
         <Select
           value={settings.displayCurrency}
           style={{ width: 160 }}
           loading={updateSettings.isPending}
-          options={CURRENCIES.map((c) => ({ value: c, label: c }))}
+          options={CURRENCIES.map((c) => ({
+            value: c,
+            label: `${CURRENCY_SYMBOLS[c]} ${c}`,
+          }))}
           onChange={(value) => updateSettings.mutate({ displayCurrency: value })}
         />
       </Card>
 
       <Card
-        title="Taux de change"
+        title={t('settings.exchangeRates')}
         extra={
           <Button
             icon={<ReloadOutlined />}
             loading={refreshMutation.isPending}
             onClick={() => refreshMutation.mutate()}
           >
-            Rafraîchir
+            {t('settings.refresh')}
           </Button>
         }
       >
         <Typography.Paragraph type="secondary">
-          Récupérés automatiquement depuis Frankfurter.app (taux BCE), base EUR.
-          {settings.lastExchangeRateRefreshAt &&
-            ` Dernier rafraîchissement : ${dayjs(settings.lastExchangeRateRefreshAt).format('DD/MM/YYYY HH:mm')}.`}
+          {t('settings.exchangeHelp')}
+          {settings.lastExchangeRateRefreshAt
+            ? ` ${t('settings.lastRefresh', {
+                date: dayjs(settings.lastExchangeRateRefreshAt).format('DD/MM/YYYY HH:mm'),
+              })}`
+            : ` ${t('settings.neverRefreshed')}`}
         </Typography.Paragraph>
         <Table<ExchangeRateDTO>
           rowKey="id"
@@ -226,10 +249,10 @@ export function SettingsPage() {
           dataSource={rates}
           pagination={false}
           columns={[
-            { title: 'Paire', render: (_, r) => `${r.baseCurrency} → ${r.quoteCurrency}` },
-            { title: 'Taux', dataIndex: 'rate' },
-            { title: 'Date', dataIndex: 'asOfDate' },
-            { title: 'Source', dataIndex: 'source' },
+            { title: t('settings.pair'), render: (_, r) => `${r.baseCurrency} → ${r.quoteCurrency}` },
+            { title: t('settings.rate'), dataIndex: 'rate' },
+            { title: t('settings.date'), dataIndex: 'asOfDate' },
+            { title: t('settings.source'), dataIndex: 'source' },
           ]}
         />
       </Card>

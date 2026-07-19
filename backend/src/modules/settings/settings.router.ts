@@ -13,6 +13,7 @@ settingsRouter.use(requireAuth);
 
 const updateSchema = z.object({
   displayCurrency: z.enum(CURRENCIES as [string, ...string[]]).optional(),
+  onboardingCompleted: z.literal(true).optional(),
 });
 
 settingsRouter.get(
@@ -27,6 +28,13 @@ settingsRouter.patch(
   asyncHandler(async (req, res) => {
     const input = updateSchema.parse(req.body);
     res.json(settingsService.updateSettings(input as UpdateSettingsInput));
+  }),
+);
+
+settingsRouter.post(
+  '/onboarding/complete',
+  asyncHandler(async (_req, res) => {
+    res.json(settingsService.completeOnboarding());
   }),
 );
 

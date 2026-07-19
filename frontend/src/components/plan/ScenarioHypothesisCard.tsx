@@ -1,14 +1,6 @@
 import type { ScenarioAssumptionSummaryDTO, ScenarioDTO } from '@finance/shared';
 import { Card, Space, Tag, Typography } from 'antd';
-
-const EVENT_TYPE_LABELS: Record<string, string> = {
-  buy_home: 'Achat immobilier',
-  retire: 'Retraite',
-  stop_working: "Arrêt d'activité",
-  one_time_income: 'Revenu ponctuel',
-  one_time_expense: 'Dépense ponctuelle',
-  spending_change: 'Changement de dépenses',
-};
+import { useTranslation } from 'react-i18next';
 
 interface ScenarioHypothesisCardProps {
   name: string;
@@ -33,6 +25,7 @@ export function ScenarioHypothesisCard({
   scenario,
   compact,
 }: ScenarioHypothesisCardProps) {
+  const { t } = useTranslation();
   const summary =
     assumptionSummary ??
     (scenario
@@ -45,7 +38,8 @@ export function ScenarioHypothesisCard({
           annualSpendingCents: scenario.assumptions.annualSpendingCents,
           seededAnnualSpendingCents: scenario.seededAnnualSpendingCents,
           eventLabels: scenario.events.map(
-            (e) => `${e.year}: ${e.label?.trim() || EVENT_TYPE_LABELS[e.type] || e.type}`,
+            (e) =>
+              `${e.year}: ${e.label?.trim() || t(`plan.eventsTypes.${e.type}`, { defaultValue: e.type })}`,
           ),
         }
       : null);
@@ -60,20 +54,20 @@ export function ScenarioHypothesisCard({
     >
       <Typography.Text strong>
         {name}
-        {isBaseline ? ' (base)' : ''}
+        {isBaseline ? ` (${t('plan.baseBadge')})` : ''}
       </Typography.Text>
       <Typography.Paragraph
         type={hypothesis ? undefined : 'secondary'}
         style={{ marginTop: 8, marginBottom: compact ? 8 : 12 }}
         ellipsis={compact ? { rows: 3 } : false}
       >
-        {hypothesis?.trim() || 'Aucune hypothèse renseignée'}
+        {hypothesis?.trim() || t('plan.noHypothesis')}
       </Typography.Paragraph>
       {summary && (
         <Space size={[4, 8]} wrap>
-          <Tag>Inflation {bpsToPct(summary.inflationBps)}</Tag>
-          <Tag>Invest. {bpsToPct(summary.investmentReturnBps)}</Tag>
-          <Tag>Retraite {summary.retirementAge} ans</Tag>
+          <Tag>{t('plan.tagInflation', { value: bpsToPct(summary.inflationBps) })}</Tag>
+          <Tag>{t('plan.tagInvest', { value: bpsToPct(summary.investmentReturnBps) })}</Tag>
+          <Tag>{t('plan.tagRetirement', { age: summary.retirementAge })}</Tag>
           {summary.eventLabels.slice(0, 4).map((label) => (
             <Tag key={label} color="blue">
               {label}

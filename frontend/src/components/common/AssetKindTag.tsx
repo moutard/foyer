@@ -1,14 +1,11 @@
-import { Tag } from 'antd';
+import { useTranslation } from 'react-i18next';
 import type { AssetKind } from '@finance/shared';
-import { ASSET_KIND_COLORS, ASSET_KIND_LABELS } from '../../theme/chartColors';
+import { useChartPalette } from '../../theme/chartColors';
+import { assetKindLabel } from '../../i18n/assetKindLabels';
+import { TypeTag } from './TypeTag';
 
 export function AssetKindTag({ kind }: { kind: AssetKind }) {
-  return (
-    <Tag
-      color={ASSET_KIND_COLORS[kind]}
-      style={{ borderRadius: 999, paddingInline: 10 }}
-    >
-      {ASSET_KIND_LABELS[kind]}
-    </Tag>
-  );
+  const { t } = useTranslation();
+  const { assetKind } = useChartPalette();
+  return <TypeTag color={assetKind[kind]}>{assetKindLabel(kind, t)}</TypeTag>;
 }

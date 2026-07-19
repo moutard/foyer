@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200" role="img" aria-labelledby="title desc">
+  <title id="title">Logo Foyer</title>
+  <desc id="desc">Logo organique composé de trois formes minérales arrondies, accompagné du mot Foyer et de la signature Gérez votre patrimoine.</desc>
+
+  <rect width="1200" height="1200" fill="#ffffff"/>
+
+  <!-- Emblème minéral -->
+  <g id="emblem" transform="translate(0,10)">
+    <path fill="#c0543a" d="M430 605
+      C405 590 388 555 390 515
+      C398 360 425 210 492 115
+      C525 68 575 52 619 67
+      C655 79 675 115 678 165
+      L690 330
+      C692 350 686 367 674 380
+      C632 424 604 472 586 535
+      C580 556 574 582 568 611
+      C517 617 474 616 430 605 Z"/>
+
+    <path fill="#f4ece1" d="M778 611
+      C762 544 755 470 762 392
+      C768 325 800 265 845 248
+      C888 232 930 261 951 318
+      C968 363 974 434 972 512
+      C971 554 965 584 947 600
+      C930 615 884 620 778 611 Z"/>
+
+    <path fill="#d99a2b" stroke="#ffffff" stroke-width="14" d="M523 612
+      C514 574 516 528 530 485
+      C551 421 596 391 646 396
+      C697 401 737 443 754 506
+      C767 553 765 589 755 612
+      C711 623 575 623 523 612 Z"/>
+  </g>
+
+  <!-- Wordmark -->
+  <text x="600" y="815" text-anchor="middle"
+        fill="#3a241c"
+        font-family="Georgia, 'Times New Roman', serif"
+        font-size="190"
+        font-weight="400"
+        letter-spacing="-8">Foyer</text>
+
+  <!-- Baseline -->
+  <text x="600" y="930" text-anchor="middle"
+        fill="#c0543a"
+        font-family="Arial, Helvetica, sans-serif"
+        font-size="42"
+        font-weight="500"
+        letter-spacing="11">GÉREZ VOTRE PATRIMOINE</text>
+</svg>

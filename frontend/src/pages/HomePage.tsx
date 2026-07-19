@@ -1,9 +1,16 @@
 import { useMemo, useState } from 'react';
 import { Row, Col, Card, Typography, Button, Spin, Empty, Modal, Segmented, Input, Switch, Space } from 'antd';
-import { PlusOutlined, PieChartOutlined, AppstoreOutlined, SearchOutlined } from '@ant-design/icons';
-import type { AssetDTO } from '@finance/shared';
+import {
+  PlusOutlined,
+  PieChartOutlined,
+  AppstoreOutlined,
+  SearchOutlined,
+} from '@ant-design/icons';
+import { useTranslation } from 'react-i18next';
+import type { AssetDTO, LiabilityDTO } from '@finance/shared';
 import { useNetWorthSummary, useNetWorthHistory } from '../api/netWorth';
 import { useAssets, useArchiveAsset } from '../api/assets';
+import { useLiabilities, useDeleteLiability } from '../api/liabilities';
 import { useFamilyMembers } from '../api/familyMembers';
 import { NetWorthLineChart } from '../components/charts/NetWorthLineChart';
 import { AllocationDonutChart } from '../components/charts/AllocationDonutChart';
@@ -11,18 +18,31 @@ import { AllocationTreemapChart } from '../components/charts/AllocationTreemapCh
 import { AssetTable } from '../components/assets/AssetTable';
 import { AssetGroupedTable } from '../components/assets/AssetGroupedTable';
 import { AssetFormModal } from '../components/assets/AssetFormModal';
+import { LiabilityTable } from '../components/liabilities/LiabilityTable';
+import { LiabilityGroupedTable } from '../components/liabilities/LiabilityGroupedTable';
+import { LiabilityFormModal } from '../components/liabilities/LiabilityFormModal';
+import { ImportStatementModal } from '../components/import/ImportStatementModal';
+import { ImportStatementButton } from '../components/common/ImportStatementButton';
+import { LogoMark } from '../components/common/Logo';
 import { MoneyValue, formatPercent } from '../components/common/MoneyValue';
 
 type AllocationView = 'donut' | 'treemap';
 
 export function HomePage() {
+  const { t, i18n } = useTranslation();
   const { data: summary, isLoading: summaryLoading } = useNetWorthSummary();
   const { data: history, isLoading: historyLoading } = useNetWorthHistory();
   const { data: assets, isLoading: assetsLoading } = useAssets();
+  const { data: liabilities, isLoading: liabilitiesLoading } = useLiabilities();
   const { data: familyMembers = [] } = useFamilyMembers();
   const archiveMutation = useArchiveAsset();
+  const deleteLiability = useDeleteLiability();
 
   const [formState, setFormState] = useState<{ open: boolean; asset?: AssetDTO }>({ open: false });
+  const [liabilityForm, setLiabilityForm] = useState<{ open: boolean; liability?: LiabilityDTO }>({
+    open: false,
+  });
+  const [importOpen, setImportOpen] = useState(false);
   const [allocationView, setAllocationView] = useState<AllocationView>('donut');
   const [search, setSearch] = useState('');
   const [groupByType, setGroupByType] = useState(false);
@@ -39,7 +59,12 @@ export function HomePage() {
     );
   }, [assets, search]);
 
-  if (summaryLoading || historyLoading || assetsLoading || !summary || !assets) {
+  const realEstateAssets = useMemo(
+    () => (assets ?? []).filter((a) => a.kind === 'real_estate'),
+    [assets],
+  );
+
+  if (summaryLoading || historyLoading || assetsLoading || liabilitiesLoading || !summary || !assets || !liabilities) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', padding: 80 }}>
         <Spin size="large" />
@@ -49,41 +74,109 @@ export function HomePage() {
 
   function handleArchive(asset: AssetDTO) {
     Modal.confirm({
-      title: `Archiver "${asset.name}" ?`,
-      content: "L'actif ne sera plus compté dans le patrimoine mais son historique sera conservé.",
-      okText: 'Archiver',
+      title: t('home.archiveTitle', { name: asset.name }),
+      content: t('home.archiveBody'),
+      okText: t('common.archive'),
       okButtonProps: { danger: true },
       onOk: () => archiveMutation.mutate(asset.id),
     });
   }
 
+  function handleDeleteLiability(liability: LiabilityDTO) {
+    Modal.confirm({
+      title: t('liabilities.deleteConfirm'),
+      content: t('common.definitive'),
+      okText: t('common.delete'),
+      okButtonProps: { danger: true },
+      onOk: () => deleteLiability.mutate(liability.id),
+    });
+  }
+
   const changeColor = summary.allTimeChangeCents > 0 ? '#006300' : summary.allTimeChangeCents < 0 ? '#d03b3b' : undefined;
+
+  if (assets.length === 0 && liabilities.length === 0) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 48 }}>
+        <Card style={{ maxWidth: 560, textAlign: 'center', padding: '16px 8px' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
+            <LogoMark size={56} />
+          </div>
+          <Typography.Title level={3} style={{ marginTop: 0 }}>
+            {t('home.emptyTitle')}
+          </Typography.Title>
+          <Typography.Paragraph type="secondary">{t('home.emptyBody')}</Typography.Paragraph>
+          <Space wrap>
+            <ImportStatementButton
+              type="primary"
+              size="large"
+              label={t('home.importStatement')}
+              onClick={() => setImportOpen(true)}
+            />
+            <Button size="large" icon={<PlusOutlined />} onClick={() => setFormState({ open: true })}>
+              {t('home.addAsset')}
+            </Button>
+            <Button size="large" icon={<PlusOutlined />} onClick={() => setLiabilityForm({ open: true })}>
+              {t('home.addLiability')}
+            </Button>
+          </Space>
+        </Card>
+
+        <ImportStatementModal open={importOpen} onClose={() => setImportOpen(false)} />
+        <AssetFormModal
+          open={formState.open}
+          asset={formState.asset}
+          familyMembers={familyMembers}
+          onClose={() => setFormState({ open: false })}
+        />
+        <LiabilityFormModal
+          open={liabilityForm.open}
+          liability={liabilityForm.liability}
+          realEstateAssets={realEstateAssets}
+          onClose={() => setLiabilityForm({ open: false })}
+        />
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       <Row gutter={24}>
         <Col span={15}>
           <Card>
-            <Typography.Text type="secondary">Patrimoine net total</Typography.Text>
-            <Typography.Title level={2} style={{ marginTop: 4, marginBottom: 4 }}>
-              <MoneyValue cents={summary.totalNetWorthCents} currency={summary.displayCurrency} />
-            </Typography.Title>
-            <Typography.Text style={{ color: changeColor }}>
-              <MoneyValue cents={summary.allTimeChangeCents} currency={summary.displayCurrency} signed />{' '}
-              ({formatPercent(summary.allTimeChangePct)}) au total
-            </Typography.Text>
+            <Row gutter={[24, 16]}>
+              <Col xs={24} sm={12}>
+                <Typography.Text type="secondary">{t('home.netWorth')}</Typography.Text>
+                <Typography.Title level={2} style={{ marginTop: 4, marginBottom: 4 }}>
+                  <MoneyValue cents={summary.totalNetWorthCents} currency={summary.displayCurrency} />
+                </Typography.Title>
+                <Typography.Text style={{ color: changeColor }}>
+                  <MoneyValue cents={summary.allTimeChangeCents} currency={summary.displayCurrency} signed />{' '}
+                  ({formatPercent(summary.allTimeChangePct, i18n.language)}) {t('home.allTime')}
+                </Typography.Text>
+              </Col>
+              <Col xs={24} sm={12}>
+                <Typography.Text type="secondary">{t('home.grossWorth')}</Typography.Text>
+                <Typography.Title level={2} style={{ marginTop: 4, marginBottom: 4 }}>
+                  <MoneyValue cents={summary.totalAssetsCents} currency={summary.displayCurrency} />
+                </Typography.Title>
+                <Typography.Text type="secondary">
+                  {t('home.liabilitiesTotal')}{' '}
+                  <MoneyValue cents={summary.totalLiabilitiesCents} currency={summary.displayCurrency} />
+                </Typography.Text>
+              </Col>
+            </Row>
             <div style={{ marginTop: 16 }}>
               {history && history.length > 1 ? (
                 <NetWorthLineChart history={history} currency={summary.displayCurrency} />
               ) : (
-                <Empty description="Pas encore assez d'historique pour un graphique" style={{ padding: 40 }} />
+                <Empty description={t('home.notEnoughHistory')} style={{ padding: 40 }} />
               )}
             </div>
           </Card>
         </Col>
         <Col span={9}>
           <Card
-            title="Répartition"
+            title={t('home.allocation')}
             extra={
               <Segmented<AllocationView>
                 value={allocationView}
@@ -102,38 +195,39 @@ export function HomePage() {
                 <AllocationTreemapChart byType={summary.byType} currency={summary.displayCurrency} />
               )
             ) : (
-              <Empty description="Aucun actif" style={{ padding: 40 }} />
+              <Empty description={t('home.noAssets')} style={{ padding: 40 }} />
             )}
           </Card>
         </Col>
       </Row>
 
       <Card
-        title="Actifs"
+        title={t('home.assets')}
         extra={
           <Space size={16} wrap>
             <Input
               allowClear
               prefix={<SearchOutlined style={{ color: '#898781' }} />}
-              placeholder="Rechercher"
+              placeholder={t('common.search')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               style={{ width: 200 }}
             />
             <Space size={8}>
-              <Typography.Text type="secondary">Grouper par type</Typography.Text>
+              <Typography.Text type="secondary">{t('home.groupByType')}</Typography.Text>
               <Switch checked={groupByType} onChange={setGroupByType} />
             </Space>
+            <ImportStatementButton label={t('home.import')} onClick={() => setImportOpen(true)} />
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setFormState({ open: true })}>
-              Ajouter un actif
+              {t('home.addAsset')}
             </Button>
           </Space>
         }
       >
         {assets.length === 0 ? (
-          <Empty description="Aucun actif pour le moment" style={{ padding: 40 }} />
+          <Empty description={t('home.noAssetsYet')} style={{ padding: 40 }} />
         ) : filteredAssets.length === 0 ? (
-          <Empty description="Aucun actif ne correspond à la recherche" style={{ padding: 40 }} />
+          <Empty description={t('home.noSearchMatch')} style={{ padding: 40 }} />
         ) : groupByType ? (
           <AssetGroupedTable
             assets={filteredAssets}
@@ -153,12 +247,50 @@ export function HomePage() {
         )}
       </Card>
 
+      <Card
+        title={t('home.liabilities')}
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setLiabilityForm({ open: true })}>
+            {t('home.addLiability')}
+          </Button>
+        }
+      >
+        {liabilities.length > 0 ? (
+          groupByType ? (
+            <LiabilityGroupedTable
+              liabilities={liabilities}
+              onEdit={(liability) => setLiabilityForm({ open: true, liability })}
+              onDelete={handleDeleteLiability}
+            />
+          ) : (
+            <LiabilityTable
+              liabilities={liabilities}
+              onEdit={(liability) => setLiabilityForm({ open: true, liability })}
+              onDelete={handleDeleteLiability}
+            />
+          )
+        ) : (
+          <Empty description={t('liabilities.empty')} style={{ padding: 40 }}>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setLiabilityForm({ open: true })}>
+              {t('home.addLiability')}
+            </Button>
+          </Empty>
+        )}
+      </Card>
+
       <AssetFormModal
         open={formState.open}
         asset={formState.asset}
         familyMembers={familyMembers}
         onClose={() => setFormState({ open: false })}
       />
+      <LiabilityFormModal
+        open={liabilityForm.open}
+        liability={liabilityForm.liability}
+        realEstateAssets={realEstateAssets}
+        onClose={() => setLiabilityForm({ open: false })}
+      />
+      <ImportStatementModal open={importOpen} onClose={() => setImportOpen(false)} />
     </div>
   );
 }

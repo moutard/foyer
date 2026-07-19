@@ -1,6 +1,7 @@
 import { asc, eq, inArray } from 'drizzle-orm';
 import type {
   CreateScenarioEventInput,
+  EventImpactPreviewDTO,
   ProjectionDTO,
   ScenarioAssumptionSummaryDTO,
   ScenarioAssumptionsDTO,
@@ -31,7 +32,7 @@ import { getAnnualSpendingCents } from '../budget/budget.service';
 import { listFamilyMembers } from '../familyMembers/familyMembers.service';
 import { listLiabilities } from '../liabilities/liabilities.service';
 import { getDisplayCurrency } from '../settings/settings.service';
-import { runProjection } from './projection.engine';
+import { previewImmediateImpact, runProjection } from './projection.engine';
 
 function parsePayload(json: string): ScenarioEventPayload {
   try {
@@ -64,6 +65,7 @@ function assumptionsToDTO(row: typeof scenarioAssumptions.$inferSelect): Scenari
     projectionEndAge: row.projectionEndAge,
     annualSpendingCents: row.annualSpendingCents,
     displayCurrency: row.displayCurrency,
+    emergencyFundFloorCents: row.emergencyFundFloorCents ?? 0,
   };
 }
 
@@ -95,18 +97,25 @@ function eventToDTO(row: typeof scenarioEvents.$inferSelect): ScenarioEventDTO {
     id: row.id,
     type: row.type,
     year: row.year,
+    title: row.title ?? null,
     label: row.label,
+    description: row.description ?? null,
+    enabled: row.enabled !== false,
     payload: parsePayload(row.payloadJson),
   };
 }
 
 const EVENT_TYPE_LABELS: Record<ScenarioEventType, string> = {
-  buy_home: 'Achat immobilier',
-  retire: 'Retraite',
+  home_purchase: 'Achat immobilier',
+  retirement: 'Retraite',
+  income_change: 'Changement de revenus',
   stop_working: "Arrêt d'activité",
   one_time_income: 'Revenu ponctuel',
   one_time_expense: 'Dépense ponctuelle',
   spending_change: 'Changement de dépenses',
+  investment_contribution_change: 'Changement de versements',
+  inheritance: 'Héritage',
+  marriage: 'Mariage',
 };
 
 function buildAssumptionSummary(
@@ -248,9 +257,11 @@ function seedSnapshotInto(scenarioId: number): { annualSpendingCents: number; di
   }
 
   for (const liability of liabilities) {
-    if (liability.kind !== 'mortgage') {
-      // Other liabilities: treat as reducing cash/other for MVP by storing as mortgage-like debt
-      // under mortgage kind with zero rate if no schedule — keep mortgages only for projection.
+    // Projection MVP: amortising mortgages and loans only (fixed_due_date / other skipped).
+    const amortisingDebt =
+      liability.repaymentType === 'amortising' &&
+      (liability.kind === 'mortgage' || liability.kind === 'loan');
+    if (!amortisingDebt) {
       continue;
     }
     const balance = convert(liability.currentBalanceCents, liability.currency, displayCurrency);
@@ -404,6 +415,7 @@ export function duplicateScenario(
       projectionEndAge: a.projectionEndAge,
       annualSpendingCents: a.annualSpendingCents,
       displayCurrency: a.displayCurrency,
+      emergencyFundFloorCents: a.emergencyFundFloorCents ?? 0,
     })
     .run();
 
@@ -440,7 +452,10 @@ export function duplicateScenario(
         scenarioId: created.id,
         type: event.type,
         year: event.year,
+        title: event.title,
         label: event.label,
+        description: event.description,
+        enabled: event.enabled,
         payloadJson: JSON.stringify(event.payload ?? {}),
       })
       .run();
@@ -522,13 +537,61 @@ export function createEvent(scenarioId: number, input: CreateScenarioEventInput)
       scenarioId,
       type: input.type,
       year: input.year,
+      title: input.title ?? input.label ?? null,
       label: input.label ?? null,
+      description: input.description ?? null,
+      enabled: input.enabled ?? true,
       payloadJson: JSON.stringify(input.payload ?? {}),
     })
     .returning()
     .get();
   db.update(scenarios).set({ updatedAt: new Date() }).where(eq(scenarios.id, scenarioId)).run();
   return eventToDTO(row);
+}
+
+function hasOnboardingSeed(payloadJson: string): boolean {
+  try {
+    const payload = JSON.parse(payloadJson) as { seededBy?: string };
+    return payload.seededBy === 'onboarding';
+  } catch {
+    return false;
+  }
+}
+
+/** Idempotently seed marriage + job-change events for the first-login wizard. */
+export function ensureOnboardingTimelineEvents(): ScenarioDTO {
+  const baseline = getOrCreateBaseline();
+  const existing = db
+    .select()
+    .from(scenarioEvents)
+    .where(eq(scenarioEvents.scenarioId, baseline.id))
+    .all();
+  if (existing.some((e) => hasOnboardingSeed(e.payloadJson))) {
+    return loadScenarioDto(baseline.id);
+  }
+
+  const year = new Date().getFullYear();
+  createEvent(baseline.id, {
+    type: 'marriage',
+    year: year + 1,
+    title: 'Mariage',
+    label: 'Mariage',
+    description: 'Complétez la date et le foyer fiscal.',
+    payload: { seededBy: 'onboarding', jointTaxation: true },
+  });
+  createEvent(baseline.id, {
+    type: 'income_change',
+    year,
+    title: 'Changement de poste',
+    label: 'Changement de poste',
+    description: 'Indiquez le nouveau salaire annuel.',
+    payload: {
+      mode: 'replace',
+      annualAmountCents: 0,
+      seededBy: 'onboarding',
+    },
+  });
+  return loadScenarioDto(baseline.id);
 }
 
 export function updateEvent(
@@ -545,7 +608,10 @@ export function updateEvent(
     .set({
       ...(input.type != null ? { type: input.type } : {}),
       ...(input.year != null ? { year: input.year } : {}),
+      ...(input.title !== undefined ? { title: input.title ?? null } : {}),
       ...(input.label !== undefined ? { label: input.label ?? null } : {}),
+      ...(input.description !== undefined ? { description: input.description ?? null } : {}),
+      ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
       ...(input.payload != null ? { payloadJson: JSON.stringify(input.payload) } : {}),
       updatedAt: new Date(),
     })
@@ -565,6 +631,22 @@ export function deleteEvent(scenarioId: number, eventId: number): void {
   db.update(scenarios).set({ updatedAt: new Date() }).where(eq(scenarios.id, scenarioId)).run();
 }
 
+export function duplicateEvent(scenarioId: number, eventId: number): ScenarioEventDTO {
+  const existing = db.select().from(scenarioEvents).where(eq(scenarioEvents.id, eventId)).get();
+  if (!existing || existing.scenarioId !== scenarioId) {
+    throw AppError.notFound('Event not found');
+  }
+  return createEvent(scenarioId, {
+    type: existing.type,
+    year: existing.year,
+    title: existing.title ? `${existing.title} (copie)` : existing.label,
+    label: existing.label,
+    description: existing.description,
+    enabled: existing.enabled,
+    payload: parsePayload(existing.payloadJson),
+  });
+}
+
 export function getProjection(scenarioId: number): ProjectionDTO {
   const scenario = loadScenarioDto(scenarioId);
   return runProjection({
@@ -572,7 +654,38 @@ export function getProjection(scenarioId: number): ProjectionDTO {
     assumptions: scenario.assumptions,
     members: scenario.members,
     balances: scenario.balances,
-    events: scenario.events,
+    events: scenario.events.filter((e) => e.enabled),
     seededAnnualSpendingCents: scenario.seededAnnualSpendingCents,
   });
+}
+
+export function previewEventImpact(
+  scenarioId: number,
+  event: ScenarioEventDTO | CreateScenarioEventInput,
+): EventImpactPreviewDTO {
+  const scenario = loadScenarioDto(scenarioId);
+  const dto: ScenarioEventDTO =
+    'id' in event && typeof (event as ScenarioEventDTO).id === 'number'
+      ? (event as ScenarioEventDTO)
+      : {
+          id: 0,
+          type: event.type,
+          year: event.year,
+          title: event.title ?? null,
+          label: event.label ?? null,
+          description: event.description ?? null,
+          enabled: event.enabled ?? true,
+          payload: event.payload ?? {},
+        };
+  return previewImmediateImpact(
+    {
+      scenarioId: scenario.id,
+      assumptions: scenario.assumptions,
+      members: scenario.members,
+      balances: scenario.balances,
+      events: [],
+      seededAnnualSpendingCents: scenario.seededAnnualSpendingCents,
+    },
+    dto,
+  );
 }

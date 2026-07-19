@@ -21,22 +21,17 @@ import {
   DeleteOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import 'dayjs/locale/fr';
 import ReactMarkdown from 'react-markdown';
+import { useTranslation } from 'react-i18next';
 import { useAssistantStatus, useConversations, useDeleteConversation } from '../../api/assistant';
 import { useAssistantChat } from '../../hooks/useAssistantChat';
-import { BRAND_PRIMARY, BRAND_BUBBLE } from '../../theme/chartColors';
-
-dayjs.locale('fr');
-
-const SUGGESTIONS = [
-  'Analyse la répartition de mon patrimoine et ses risques.',
-  'Simule le remboursement anticipé de mon crédit immobilier.',
-  "Si j'épargne 500 €/mois à 4 % pendant 15 ans, combien j'obtiens ?",
-  'Suis-je bien préparé pour la retraite ?',
-];
+import { useChartPalette } from '../../theme/chartColors';
 
 export function AssistantWidget() {
+  const { t } = useTranslation();
+  const { primary } = useChartPalette();
+  const suggestionsRaw = t('assistant.suggestions', { returnObjects: true });
+  const suggestions = Array.isArray(suggestionsRaw) ? (suggestionsRaw as string[]) : [];
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -64,18 +59,18 @@ export function AssistantWidget() {
       <FloatButton
         icon={<MessageOutlined />}
         type="primary"
-        tooltip="Assistant patrimonial"
+        tooltip={t('assistant.title')}
         onClick={() => setOpen(true)}
         style={{ insetInlineEnd: 24, insetBlockEnd: 24 }}
       />
       <Drawer
         title={
           <Space>
-            <RobotOutlined style={{ color: BRAND_PRIMARY }} />
-            <span>Assistant patrimonial</span>
+            <RobotOutlined style={{ color: primary }} />
+            <span>{t('assistant.title')}</span>
             {status && (
               <Tag color={status.available ? 'green' : 'default'} style={{ marginInlineStart: 4 }}>
-                {status.available ? status.model : 'hors ligne'}
+                {status.available ? status.model : t('assistant.offline')}
               </Tag>
             )}
           </Space>
@@ -83,10 +78,10 @@ export function AssistantWidget() {
         extra={
           <Space>
             <Button size="small" icon={<HistoryOutlined />} onClick={() => setHistoryOpen(true)}>
-              Historique
+              {t('assistant.history')}
             </Button>
             <Button size="small" type="primary" ghost icon={<PlusOutlined />} onClick={newConversation}>
-              Nouvelle
+              {t('assistant.new')}
             </Button>
           </Space>
         }
@@ -97,32 +92,18 @@ export function AssistantWidget() {
       >
         <div style={{ padding: 16, borderBottom: '1px solid #f0f0f0' }}>
           {unavailable && (
-            <Alert
-              type="warning"
-              showIcon
-              message="Assistant local hors ligne"
-              description={
-                <span>
-                  Démarrez Ollama pour discuter en local. Installez-le depuis{' '}
-                  <Typography.Text code>ollama.com</Typography.Text>, puis lancez{' '}
-                  <Typography.Text code>ollama pull {status?.model}</Typography.Text>. Vos données
-                  restent sur votre machine.
-                </span>
-              }
-            />
+            <Alert type="warning" showIcon message={t('assistant.offlineAlert')} />
           )}
           {modelMissing && (
             <Alert
               type="info"
               showIcon
-              message={`Modèle « ${status?.model} » non installé`}
-              description={<Typography.Text code>ollama pull {status?.model}</Typography.Text>}
+              message={t('assistant.modelAlert', { model: status?.model })}
             />
           )}
           {!unavailable && !modelMissing && (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              L'assistant analyse vos données financières localement. Analyses fournies à titre
-              informatif — ce n'est pas un conseil financier réglementé.
+              {t('assistant.disclaimer')}
             </Typography.Text>
           )}
         </div>
@@ -130,8 +111,8 @@ export function AssistantWidget() {
         <div ref={scrollRef} style={{ flex: 1, overflow: 'auto', padding: 16 }}>
           {messages.length === 0 ? (
             <Space direction="vertical" size={8} style={{ width: '100%' }}>
-              <Typography.Text type="secondary">Quelques idées pour démarrer :</Typography.Text>
-              {SUGGESTIONS.map((s) => (
+              <Typography.Text type="secondary">{t('assistant.ideas')}</Typography.Text>
+              {suggestions.map((s) => (
                 <Button
                   key={s}
                   block
@@ -161,7 +142,7 @@ export function AssistantWidget() {
             <Input.TextArea
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Posez une question sur votre patrimoine…"
+              placeholder={t('assistant.placeholder')}
               autoSize={{ minRows: 1, maxRows: 4 }}
               onPressEnter={(e) => {
                 if (!e.shiftKey) {
@@ -180,7 +161,7 @@ export function AssistantWidget() {
         </div>
 
         <Drawer
-          title="Conversations"
+          title={t('assistant.conversations')}
           width={400}
           open={historyOpen}
           onClose={() => setHistoryOpen(false)}
@@ -189,7 +170,7 @@ export function AssistantWidget() {
           {conversations.length === 0 ? (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description="Aucune conversation enregistrée"
+              description={t('assistant.noConversations')}
               style={{ marginTop: 48 }}
             />
           ) : (
@@ -234,6 +215,7 @@ export function AssistantWidget() {
 }
 
 function ChatBubble({ role, content, streaming }: { role: string; content: string; streaming: boolean }) {
+  const { primary, bubble } = useChartPalette();
   const isUser = role === 'user';
   return (
     <div style={{ display: 'flex', justifyContent: isUser ? 'flex-end' : 'flex-start' }}>
@@ -242,7 +224,7 @@ function ChatBubble({ role, content, streaming }: { role: string; content: strin
           maxWidth: '85%',
           padding: '10px 14px',
           borderRadius: 12,
-          background: isUser ? BRAND_PRIMARY : BRAND_BUBBLE,
+          background: isUser ? primary : bubble,
           color: isUser ? '#fff' : 'inherit',
         }}
       >

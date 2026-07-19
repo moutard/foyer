@@ -11,6 +11,9 @@ function toDTO(row: typeof settings.$inferSelect): SettingsDTO {
     lastExchangeRateRefreshAt: row.lastExchangeRateRefreshAt
       ? row.lastExchangeRateRefreshAt.toISOString()
       : null,
+    onboardingCompletedAt: row.onboardingCompletedAt
+      ? row.onboardingCompletedAt.toISOString()
+      : null,
   };
 }
 
@@ -32,13 +35,24 @@ export function getDisplayCurrency(): SettingsDTO['displayCurrency'] {
 
 export function updateSettings(input: UpdateSettingsInput): SettingsDTO {
   getOrCreateRow();
+  const patch: Partial<typeof settings.$inferInsert> = {};
+  if (input.displayCurrency != null) {
+    patch.displayCurrency = input.displayCurrency;
+  }
+  if (input.onboardingCompleted === true) {
+    patch.onboardingCompletedAt = new Date();
+  }
   const row = db
     .update(settings)
-    .set(input)
+    .set(patch)
     .where(eq(settings.id, SETTINGS_ROW_ID))
     .returning()
     .get();
   return toDTO(row);
+}
+
+export function completeOnboarding(): SettingsDTO {
+  return updateSettings({ onboardingCompleted: true });
 }
 
 export function markExchangeRatesRefreshed(): void {

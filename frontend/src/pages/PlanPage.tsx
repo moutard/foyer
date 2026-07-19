@@ -4,7 +4,6 @@ import {
   Col,
   Row,
   Typography,
-  Spin,
   Button,
   Form,
   InputNumber,
@@ -19,6 +18,7 @@ import {
   Select,
   Dropdown,
   Segmented,
+  Spin,
 } from 'antd';
 import type { MenuProps } from 'antd';
 import {
@@ -29,6 +29,9 @@ import {
   DeleteOutlined,
   EditOutlined,
 } from '@ant-design/icons';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
+import dayjs from 'dayjs';
 import type { ProjectionDTO, ScenarioEventDTO, UpdateScenarioAssumptionsInput } from '@finance/shared';
 import {
   useBaselinePlan,
@@ -48,17 +51,8 @@ import { EventFormModal } from '../components/plan/EventFormModal';
 import { ScenarioNameModal } from '../components/plan/ScenarioNameModal';
 import { ScenarioHypothesisCard } from '../components/plan/ScenarioHypothesisCard';
 import { DualMoneyStatistic } from '../components/plan/DualMoneyStatistic';
-import { MoneyValue } from '../components/common/MoneyValue';
-import { CATEGORICAL_COLORS } from '../theme/chartColors';
-
-const EVENT_LABELS: Record<string, string> = {
-  buy_home: 'Achat immobilier',
-  retire: 'Retraite',
-  stop_working: "Arrêt d'activité",
-  one_time_income: 'Revenu ponctuel',
-  one_time_expense: 'Dépense ponctuelle',
-  spending_change: 'Changement de dépenses',
-};
+import { MoneyValue, formatMoney } from '../components/common/MoneyValue';
+import { useChartPalette } from '../theme/chartColors';
 
 function deltaCents(a: number | null | undefined, b: number | null | undefined): number | null {
   if (a == null || b == null) {
@@ -68,6 +62,8 @@ function deltaCents(a: number | null | undefined, b: number | null | undefined):
 }
 
 export function PlanPage() {
+  const { t, i18n } = useTranslation();
+  const { categorical } = useChartPalette();
   const { data: baseline, isLoading: baselineLoading } = useBaselinePlan();
   const { data: summaries = [] } = useScenarios();
   const [selectedId, setSelectedId] = useState<number | undefined>();
@@ -148,7 +144,7 @@ export function PlanPage() {
       {
         key: 'rename',
         icon: <EditOutlined />,
-        label: 'Modifier nom / hypothèse',
+        label: t('plan.renameHypothesis'),
         onClick: () =>
           setNameModal({
             open: true,
@@ -160,12 +156,12 @@ export function PlanPage() {
       {
         key: 'duplicate',
         icon: <CopyOutlined />,
-        label: 'Enregistrer sous…',
+        label: `${t('plan.saveAs')}…`,
         onClick: () =>
           setNameModal({
             open: true,
             mode: 'duplicate',
-            defaultName: `${scenario.name} (copie)`,
+            defaultName: `${scenario.name} ${t('common.copySuffix')}`,
             defaultHypothesis: scenario.hypothesis ?? '',
           }),
       },
@@ -174,13 +170,13 @@ export function PlanPage() {
             {
               key: 'delete',
               icon: <DeleteOutlined />,
-              label: 'Supprimer',
+              label: t('common.delete'),
               danger: true,
               onClick: () =>
                 Modal.confirm({
-                  title: `Supprimer « ${scenario.name} » ?`,
-                  content: 'Cette action est définitive.',
-                  okText: 'Supprimer',
+                  title: t('plan.deleteScenario', { name: scenario.name }),
+                  content: t('common.definitive'),
+                  okText: t('common.delete'),
                   okButtonProps: { danger: true },
                   onOk: () =>
                     removeScenario.mutate(scenario.id, {
@@ -194,7 +190,7 @@ export function PlanPage() {
           ]
         : []),
     ];
-  }, [scenario, removeScenario, summaries]);
+  }, [scenario, removeScenario, summaries, t]);
 
   if (baselineLoading || scenarioLoading || !scenario) {
     return (
@@ -241,24 +237,24 @@ export function PlanPage() {
     const meta = summaries.find((s) => s.id === p.scenarioId);
     return {
       key: String(p.scenarioId),
-      label: meta?.name ?? `Scénario ${p.scenarioId}`,
+      label: meta?.name ?? t('plan.scenarioN', { id: p.scenarioId }),
       years: p.years,
-      color: CATEGORICAL_COLORS[i % CATEGORICAL_COLORS.length],
+      color: categorical[i % categorical.length],
     };
   });
 
-  const compareRows = buildCompareRows(compareProjections ?? [], summaries, currency);
+  const compareRows = buildCompareRows(compareProjections ?? [], t);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
         <div>
           <Typography.Title level={3} style={{ margin: 0 }}>
-            Plan financier
+            {t('plan.title')}
           </Typography.Title>
           <Typography.Text type="secondary">
-            {scenario.isBaseline ? 'Base · ' : ''}
-            snapshot du {new Date(scenario.seededAt).toLocaleDateString('fr-FR')}
+            {scenario.isBaseline ? `${t('plan.baseBadge')} · ` : ''}
+            {t('plan.snapshotOn', { date: dayjs(scenario.seededAt).format('D MMMM YYYY') })}
           </Typography.Text>
           {scenario.hypothesis && (
             <Typography.Paragraph style={{ marginTop: 6, marginBottom: 0 }} type="secondary">
@@ -274,7 +270,7 @@ export function PlanPage() {
             optionLabelProp="label"
             options={summaries.map((s) => ({
               value: s.id,
-              label: s.isBaseline ? `${s.name} (base)` : s.name,
+              label: s.isBaseline ? `${s.name} (${t('plan.baseBadge')})` : s.name,
               hypothesis: s.hypothesis,
             }))}
             optionRender={(option) => (
@@ -295,12 +291,12 @@ export function PlanPage() {
               setNameModal({
                 open: true,
                 mode: 'duplicate',
-                defaultName: `${scenario.name} (copie)`,
+                defaultName: `${scenario.name} ${t('common.copySuffix')}`,
                 defaultHypothesis: scenario.hypothesis ?? '',
               })
             }
           >
-            Enregistrer sous
+            {t('plan.saveAs')}
           </Button>
           <Dropdown menu={{ items: scenarioMenu }} trigger={['click']}>
             <Button icon={<MoreOutlined />} />
@@ -314,11 +310,11 @@ export function PlanPage() {
         items={[
           {
             key: 'assumptions',
-            label: 'Hypothèses',
+            label: t('plan.tabs.assumptions'),
             children: (
               <Row gutter={24}>
                 <Col xs={24} lg={14}>
-                  <Card title="Hypothèse du scénario" style={{ marginBottom: 16 }}>
+                  <Card title={t('plan.hypothesisCard')} style={{ marginBottom: 16 }}>
                     <Form
                       form={hypothesisForm}
                       layout="vertical"
@@ -329,32 +325,26 @@ export function PlanPage() {
                         })
                       }
                     >
-                      <Form.Item
-                        name="hypothesis"
-                        extra="Expliquez en une phrase ce que ce plan teste — utile pour comparer plus tard."
-                      >
-                        <Input.TextArea
-                          rows={3}
-                          placeholder="ex. Achat maison 500 k€ en 2029 avec 30 % d'apport, sans vendre les actions"
-                        />
+                      <Form.Item name="hypothesis" extra={t('plan.hypothesisExtra')}>
+                        <Input.TextArea rows={3} placeholder={t('plan.hypothesisPlaceholder')} />
                       </Form.Item>
                       <Button type="primary" htmlType="submit" loading={updateMeta.isPending}>
-                        Enregistrer l'hypothèse
+                        {t('plan.saveHypothesis')}
                       </Button>
                     </Form>
                   </Card>
-                  <Card title="Paramètres de projection">
+                  <Card title={t('plan.projectionParams')}>
                     <Form form={form} layout="vertical" onFinish={handleSaveAssumptions}>
                       <Row gutter={16}>
                         <Col span={12}>
-                          <Form.Item name="inflationPct" label="Inflation (%)" rules={[{ required: true }]}>
+                          <Form.Item name="inflationPct" label={t('plan.inflation')} rules={[{ required: true }]}>
                             <InputNumber style={{ width: '100%' }} min={0} max={20} step={0.1} precision={1} />
                           </Form.Item>
                         </Col>
                         <Col span={12}>
                           <Form.Item
                             name="salaryGrowthPct"
-                            label="Croissance salariale (%)"
+                            label={t('plan.salaryGrowth')}
                             rules={[{ required: true }]}
                           >
                             <InputNumber style={{ width: '100%' }} min={0} max={20} step={0.1} precision={1} />
@@ -363,54 +353,58 @@ export function PlanPage() {
                         <Col span={12}>
                           <Form.Item
                             name="investmentReturnPct"
-                            label="Rendement investissements (%)"
+                            label={t('plan.investmentReturn')}
                             rules={[{ required: true }]}
                           >
                             <InputNumber style={{ width: '100%' }} min={-10} max={30} step={0.1} precision={1} />
                           </Form.Item>
                         </Col>
                         <Col span={12}>
-                          <Form.Item name="cashReturnPct" label="Rendement cash (%)" rules={[{ required: true }]}>
+                          <Form.Item name="cashReturnPct" label={t('plan.cashReturn')} rules={[{ required: true }]}>
                             <InputNumber style={{ width: '100%' }} min={-5} max={10} step={0.1} precision={1} />
                           </Form.Item>
                         </Col>
                         <Col span={12}>
                           <Form.Item
                             name="annualInvestmentContribution"
-                            label="Versement annuel investissements"
+                            label={t('plan.annualContribution')}
                             rules={[{ required: true }]}
                           >
                             <InputNumber style={{ width: '100%' }} min={0} step={1000} precision={0} addonAfter="€" />
                           </Form.Item>
                         </Col>
                         <Col span={12}>
-                          <Form.Item name="retirementAge" label="Âge de retraite" rules={[{ required: true }]}>
+                          <Form.Item name="retirementAge" label={t('plan.retirementAge')} rules={[{ required: true }]}>
                             <InputNumber style={{ width: '100%' }} min={40} max={100} />
                           </Form.Item>
                         </Col>
                         <Col span={12}>
-                          <Form.Item name="retirementSpending" label="Dépenses à la retraite (annuel)">
+                          <Form.Item name="retirementSpending" label={t('plan.retirementSpending')}>
                             <InputNumber style={{ width: '100%' }} min={0} step={1000} precision={0} addonAfter="€" />
                           </Form.Item>
                         </Col>
                         <Col span={12}>
                           <Form.Item
                             name="projectionEndAge"
-                            label="Fin de projection (âge)"
+                            label={t('plan.projectionEndAge')}
                             rules={[{ required: true }]}
                           >
                             <InputNumber style={{ width: '100%' }} min={50} max={120} />
                           </Form.Item>
                         </Col>
                         <Col span={12}>
-                          <Form.Item name="useSpendingOverride" label="Dépenses de référence">
+                          <Form.Item name="useSpendingOverride" label={t('plan.spendingReference')}>
                             <Select
                               options={[
                                 {
                                   value: 'budget',
-                                  label: `Budget actuel (${(scenario.seededAnnualSpendingCents / 100).toLocaleString('fr-FR')} €/an)`,
+                                  label: t('plan.budgetCurrent', {
+                                    amount: new Intl.NumberFormat(i18n.language).format(
+                                      scenario.seededAnnualSpendingCents / 100,
+                                    ),
+                                  }),
                                 },
-                                { value: 'override', label: 'Override manuel' },
+                                { value: 'override', label: t('plan.manualOverride') },
                               ]}
                             />
                           </Form.Item>
@@ -422,7 +416,7 @@ export function PlanPage() {
                           >
                             {({ getFieldValue }) =>
                               getFieldValue('useSpendingOverride') === 'override' ? (
-                                <Form.Item name="annualSpendingOverride" label="Dépenses annuelles (override)">
+                                <Form.Item name="annualSpendingOverride" label={t('plan.spendingOverride')}>
                                   <InputNumber
                                     style={{ width: '100%' }}
                                     min={0}
@@ -437,7 +431,7 @@ export function PlanPage() {
                         </Col>
                       </Row>
                       <Button type="primary" htmlType="submit" loading={updateAssumptions.isPending}>
-                        Enregistrer les hypothèses
+                        {t('plan.saveAssumptions')}
                       </Button>
                     </Form>
                   </Card>
@@ -445,7 +439,7 @@ export function PlanPage() {
 
                 <Col xs={24} lg={10}>
                   <Card
-                    title="Snapshot du foyer"
+                    title={t('plan.householdSnapshot')}
                     extra={
                       scenario.isBaseline ? (
                         <Button
@@ -453,32 +447,31 @@ export function PlanPage() {
                           size="small"
                           onClick={() =>
                             Modal.confirm({
-                              title: 'Resynchroniser depuis le patrimoine ?',
-                              content:
-                                'Les membres, le budget et les soldes du plan seront remplacés par les données actuelles. Les hypothèses et événements sont conservés.',
-                              okText: 'Resynchroniser',
+                              title: t('plan.reseedTitle'),
+                              content: t('plan.reseedBody'),
+                              okText: t('plan.reseedOk'),
                               onOk: () => reseed.mutate(),
                             })
                           }
                           loading={reseed.isPending}
                         >
-                          Reseed
+                          {t('plan.reseed')}
                         </Button>
                       ) : undefined
                     }
                   >
-                    <Typography.Text type="secondary">Membres</Typography.Text>
+                    <Typography.Text type="secondary">{t('plan.members')}</Typography.Text>
                     <ul style={{ paddingLeft: 18, marginTop: 8 }}>
                       {scenario.members.map((m) => (
                         <li key={m.id}>
                           {m.firstName} {m.lastName}
                           {m.annualSalaryCents != null
-                            ? ` — ${(m.annualSalaryCents / 100).toLocaleString('fr-FR')} €/an`
+                            ? ` — ${formatMoney(m.annualSalaryCents, currency, i18n.language)} ${t('plan.perYear')}`
                             : ''}
                         </li>
                       ))}
                     </ul>
-                    <Typography.Text type="secondary">Soldes</Typography.Text>
+                    <Typography.Text type="secondary">{t('plan.balances')}</Typography.Text>
                     <ul style={{ paddingLeft: 18, marginTop: 8 }}>
                       {scenario.balances.map((b) => (
                         <li key={b.id}>
@@ -487,13 +480,14 @@ export function PlanPage() {
                       ))}
                     </ul>
                     <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-                      Dépenses seedées :{' '}
-                      <MoneyValue cents={scenario.seededAnnualSpendingCents} currency={currency} /> / an
+                      {t('plan.seededSpending')}{' '}
+                      <MoneyValue cents={scenario.seededAnnualSpendingCents} currency={currency} />{' '}
+                      {t('plan.perYear')}
                     </Typography.Paragraph>
                   </Card>
 
                   <Card
-                    title="Événements"
+                    title={t('plan.events')}
                     style={{ marginTop: 16 }}
                     extra={
                       <Button
@@ -502,12 +496,12 @@ export function PlanPage() {
                         icon={<PlusOutlined />}
                         onClick={() => setEventModal({ open: true })}
                       >
-                        Ajouter
+                        {t('plan.addEvent')}
                       </Button>
                     }
                   >
                     {scenario.events.length === 0 ? (
-                      <Empty description="Aucun événement" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+                      <Empty description={t('plan.noEvents')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
                     ) : (
                       <Table
                         rowKey="id"
@@ -515,16 +509,18 @@ export function PlanPage() {
                         pagination={false}
                         dataSource={scenario.events}
                         columns={[
-                          { title: 'Année', dataIndex: 'year', width: 80 },
+                          { title: t('common.year'), dataIndex: 'year', width: 80 },
                           {
-                            title: 'Type',
+                            title: t('common.type'),
                             dataIndex: 'type',
-                            render: (t: string) => <Tag>{EVENT_LABELS[t] ?? t}</Tag>,
+                            render: (type: string) => (
+                              <Tag>{t(`plan.eventsTypes.${type}`, { defaultValue: type })}</Tag>
+                            ),
                           },
                           {
-                            title: 'Libellé',
+                            title: t('common.label'),
                             dataIndex: 'label',
-                            render: (v: string | null) => v || '—',
+                            render: (v: string | null) => v || t('common.none'),
                           },
                           {
                             key: 'actions',
@@ -536,7 +532,7 @@ export function PlanPage() {
                                   size="small"
                                   onClick={() => setEventModal({ open: true, event: ev })}
                                 >
-                                  Modifier
+                                  {t('common.edit')}
                                 </Button>
                                 <Button
                                   type="link"
@@ -544,15 +540,15 @@ export function PlanPage() {
                                   danger
                                   onClick={() =>
                                     Modal.confirm({
-                                      title: 'Supprimer cet événement ?',
-                                      okText: 'Supprimer',
+                                      title: t('plan.deleteEvent'),
+                                      okText: t('common.delete'),
                                       okButtonProps: { danger: true },
                                       onOk: () =>
                                         deleteEvent.mutate({ scenarioId: scenario.id, eventId: ev.id }),
                                     })
                                   }
                                 >
-                                  Suppr.
+                                  {t('common.delete')}
                                 </Button>
                               </Space>
                             ),
@@ -567,19 +563,19 @@ export function PlanPage() {
           },
           {
             key: 'results',
-            label: 'Résultats',
+            label: t('plan.tabs.results'),
             children: projectionLoading || !projection ? (
               <div style={{ display: 'flex', justifyContent: 'center', padding: 80 }}>
-                <Spin size="large" />
-              </div>
+        <Spin size="large" />
+      </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
                 {summary?.ranOutOfLiquidAssets && (
                   <Alert
                     type="warning"
                     showIcon
-                    message={`Les liquidités deviennent négatives en ${summary.firstInsolvencyYear}`}
-                    description="Le foyer manque de cash/investissements pour couvrir les dépenses ou l'apport dans ce scénario."
+                    message={t('plan.insolvencyTitle', { year: summary.firstInsolvencyYear })}
+                    description={t('plan.insolvencyBody')}
                   />
                 )}
 
@@ -587,7 +583,7 @@ export function PlanPage() {
                   <Col xs={12} md={6}>
                     <Card>
                       <DualMoneyStatistic
-                        title="Patrimoine en fin de projection"
+                        title={t('plan.kpiEnd')}
                         todayCents={summary?.netWorthAtEndCents}
                         nominalCents={summary?.netWorthAtEndNominalCents}
                         currency={currency}
@@ -597,7 +593,7 @@ export function PlanPage() {
                   <Col xs={12} md={6}>
                     <Card>
                       <DualMoneyStatistic
-                        title="Patrimoine à la retraite"
+                        title={t('plan.kpiRetirement')}
                         todayCents={summary?.netWorthAtRetirementCents}
                         nominalCents={summary?.netWorthAtRetirementNominalCents}
                         currency={currency}
@@ -607,7 +603,7 @@ export function PlanPage() {
                   <Col xs={12} md={6}>
                     <Card>
                       <DualMoneyStatistic
-                        title="Liquidités après achat"
+                        title={t('plan.kpiLiquidAfterHome')}
                         todayCents={summary?.liquidAssetsAfterHomePurchaseCents}
                         nominalCents={summary?.liquidAssetsAfterHomePurchaseNominalCents}
                         currency={currency}
@@ -617,7 +613,7 @@ export function PlanPage() {
                   <Col xs={12} md={6}>
                     <Card>
                       <DualMoneyStatistic
-                        title="Intérêts totaux payés"
+                        title={t('plan.kpiInterest')}
                         todayCents={summary?.totalInterestPaidCents}
                         nominalCents={summary?.totalInterestPaidNominalCents}
                         currency={currency}
@@ -627,16 +623,16 @@ export function PlanPage() {
                 </Row>
 
                 <Card
-                  title="Patrimoine net projeté"
+                  title={t('plan.chartTitle')}
                   extra={
                     <Segmented
                       size="small"
                       value={chartBasis}
                       onChange={(v) => setChartBasis(v as ProjectionValueBasis)}
                       options={[
-                        { label: 'Les deux', value: 'both' },
-                        { label: 'Euro constant', value: 'real' },
-                        { label: 'Nominal', value: 'nominal' },
+                        { label: t('plan.chartBoth'), value: 'both' },
+                        { label: t('plan.chartConstant'), value: 'real' },
+                        { label: t('plan.chartNominal'), value: 'nominal' },
                       ]}
                     />
                   }
@@ -648,11 +644,11 @@ export function PlanPage() {
                       valueBasis={chartBasis}
                     />
                   ) : (
-                    <Empty description="Pas assez d'années pour un graphique" />
+                    <Empty description={t('plan.notEnoughYears')} />
                   )}
                 </Card>
 
-                <Card title="Détail annuel">
+                <Card title={t('plan.yearDetail')}>
                   <Table
                     rowKey="year"
                     size="small"
@@ -668,9 +664,9 @@ export function PlanPage() {
                           pagination={false}
                           dataSource={record.lineItems}
                           columns={[
-                            { title: 'Poste', dataIndex: 'label' },
+                            { title: t('plan.lineItem'), dataIndex: 'label' },
                             {
-                              title: 'Montant',
+                              title: t('plan.amount'),
                               dataIndex: 'amountCents',
                               align: 'right',
                               render: (cents: number) => (
@@ -682,25 +678,25 @@ export function PlanPage() {
                       ),
                     }}
                     columns={[
-                      { title: 'Année', dataIndex: 'year', width: 80 },
-                      { title: 'Âge', dataIndex: 'age', width: 70 },
+                      { title: t('common.year'), dataIndex: 'year', width: 80 },
+                      { title: t('common.age'), dataIndex: 'age', width: 70 },
                       {
-                        title: 'Revenus',
+                        title: t('plan.income'),
                         dataIndex: 'incomeCents',
                         render: (c: number) => <MoneyValue cents={c} currency={currency} />,
                       },
                       {
-                        title: 'Dépenses',
+                        title: t('plan.spending'),
                         dataIndex: 'spendingCents',
                         render: (c: number) => <MoneyValue cents={c} currency={currency} />,
                       },
                       {
-                        title: 'Liquidités (const.)',
+                        title: t('plan.liquidConst'),
                         dataIndex: 'liquidAssetsCents',
                         render: (c: number) => <MoneyValue cents={c} currency={currency} />,
                       },
                       {
-                        title: 'Patrimoine (const.)',
+                        title: t('plan.nwConst'),
                         dataIndex: 'netWorthCents',
                         render: (c: number) => (
                           <Typography.Text strong>
@@ -709,7 +705,7 @@ export function PlanPage() {
                         ),
                       },
                       {
-                        title: 'Patrimoine (nominal)',
+                        title: t('plan.nwNominal'),
                         dataIndex: 'netWorthNominalCents',
                         render: (c: number) => <MoneyValue cents={c} currency={currency} />,
                       },
@@ -721,12 +717,12 @@ export function PlanPage() {
           },
           {
             key: 'compare',
-            label: 'Comparer',
+            label: t('plan.tabs.compare'),
             children:
               summaries.length < 2 ? (
                 <Card>
                   <Empty
-                    description="Enregistrez une copie du plan pour pouvoir comparer deux scénarios."
+                    description={t('plan.compareEmpty')}
                     image={Empty.PRESENTED_IMAGE_SIMPLE}
                   >
                     <Button
@@ -736,12 +732,12 @@ export function PlanPage() {
                         setNameModal({
                           open: true,
                           mode: 'duplicate',
-                          defaultName: `${scenario.name} (copie)`,
+                          defaultName: `${scenario.name} ${t('common.copySuffix')}`,
                           defaultHypothesis: scenario.hypothesis ?? '',
                         })
                       }
                     >
-                      Enregistrer une copie
+                      {t('plan.saveCopy')}
                     </Button>
                   </Empty>
                 </Card>
@@ -749,7 +745,7 @@ export function PlanPage() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
                   <Card size="small">
                     <Space wrap align="center">
-                      <Typography.Text>Comparer</Typography.Text>
+                      <Typography.Text>{t('plan.compareLabel')}</Typography.Text>
                       <Select
                         mode="multiple"
                         style={{ minWidth: 360 }}
@@ -757,19 +753,19 @@ export function PlanPage() {
                         onChange={(ids) => setCompareIds(ids.slice(0, 4))}
                         options={summaries.map((s) => ({
                           value: s.id,
-                          label: s.isBaseline ? `${s.name} (base)` : s.name,
+                          label: s.isBaseline ? `${s.name} (${t('plan.baseBadge')})` : s.name,
                         }))}
-                        placeholder="Choisir 2 à 4 scénarios"
+                        placeholder={t('plan.comparePlaceholder')}
                       />
                     </Space>
                   </Card>
 
                   {compareIds.length < 2 ? (
-                    <Alert type="info" showIcon message="Sélectionnez au moins deux scénarios à comparer." />
+                    <Alert type="info" showIcon message={t('plan.compareNeedTwo')} />
                   ) : compareLoading || !compareProjections ? (
                     <div style={{ display: 'flex', justifyContent: 'center', padding: 80 }}>
-                      <Spin size="large" />
-                    </div>
+        <Spin size="large" />
+      </div>
                   ) : (
                     <>
                       <Row gutter={[16, 16]}>
@@ -784,7 +780,7 @@ export function PlanPage() {
                                 name={meta.name}
                                 hypothesis={meta.hypothesis}
                                 isBaseline={meta.isBaseline}
-                                color={CATEGORICAL_COLORS[i % CATEGORICAL_COLORS.length]}
+                                color={categorical[i % categorical.length]}
                                 assumptionSummary={meta.assumptionSummary}
                                 compact
                               />
@@ -793,16 +789,16 @@ export function PlanPage() {
                         })}
                       </Row>
                       <Card
-                        title="Patrimoine net — comparaison"
+                        title={t('plan.compareChart')}
                         extra={
                           <Segmented
                             size="small"
                             value={compareChartBasis}
                             onChange={(v) => setCompareChartBasis(v as ProjectionValueBasis)}
                             options={[
-                              { label: 'Les deux', value: 'both' },
-                              { label: 'Euro constant', value: 'real' },
-                              { label: 'Nominal', value: 'nominal' },
+                              { label: t('plan.chartBoth'), value: 'both' },
+                              { label: t('plan.chartConstant'), value: 'real' },
+                              { label: t('plan.chartNominal'), value: 'nominal' },
                             ]}
                           />
                         }
@@ -813,22 +809,22 @@ export function PlanPage() {
                           valueBasis={compareChartBasis}
                         />
                       </Card>
-                      <Card title="Écarts clés">
+                      <Card title={t('plan.compareGaps')}>
                         <Table
                           rowKey="metric"
                           size="small"
                           pagination={false}
                           dataSource={compareRows}
                           columns={[
-                            { title: 'Indicateur', dataIndex: 'metric' },
+                            { title: t('plan.metric'), dataIndex: 'metric' },
                             ...compareProjections.map((p) => {
                               const meta = summaries.find((s) => s.id === p.scenarioId);
                               return {
-                                title: meta?.name ?? `Scénario ${p.scenarioId}`,
+                                title: meta?.name ?? t('plan.scenarioN', { id: p.scenarioId }),
                                 dataIndex: `s${p.scenarioId}`,
                                 render: (cents: number | null) =>
                                   cents == null ? (
-                                    '—'
+                                    t('common.none')
                                   ) : (
                                     <MoneyValue cents={cents} currency={currency} />
                                   ),
@@ -837,11 +833,11 @@ export function PlanPage() {
                             ...(compareProjections.length === 2
                               ? [
                                   {
-                                    title: 'Écart',
+                                    title: t('plan.delta'),
                                     dataIndex: 'delta',
                                     render: (cents: number | null) =>
                                       cents == null ? (
-                                        '—'
+                                        t('common.none')
                                       ) : (
                                         <MoneyValue cents={cents} currency={currency} signed />
                                       ),
@@ -863,12 +859,13 @@ export function PlanPage() {
         open={eventModal.open}
         event={eventModal.event}
         scenarioId={scenario.id}
+        members={scenario.members}
         onClose={() => setEventModal({ open: false })}
       />
       <ScenarioNameModal
         open={nameModal.open}
         title={
-          nameModal.mode === 'rename' ? 'Modifier le scénario' : 'Enregistrer sous'
+          nameModal.mode === 'rename' ? t('plan.editScenario') : t('plan.saveAsTitle')
         }
         defaultName={nameModal.defaultName}
         defaultHypothesis={nameModal.defaultHypothesis}
@@ -903,13 +900,7 @@ export function PlanPage() {
   );
 }
 
-function buildCompareRows(
-  projections: ProjectionDTO[],
-  summaries: Array<{ id: number; name: string }>,
-  _currency: string,
-) {
-  void summaries;
-  void _currency;
+function buildCompareRows(projections: ProjectionDTO[], t: TFunction) {
   if (projections.length === 0) {
     return [];
   }
@@ -919,43 +910,43 @@ function buildCompareRows(
     pick: (s: ProjectionDTO['summary']) => number | null;
   }> = [
     {
-      metric: 'Patrimoine en fin · euro constant',
+      metric: t('plan.metrics.endConstant'),
       pick: (s) => s.netWorthAtEndCents,
     },
     {
-      metric: 'Patrimoine en fin · nominal',
+      metric: t('plan.metrics.endNominal'),
       pick: (s) => s.netWorthAtEndNominalCents,
     },
     {
-      metric: 'Patrimoine à la retraite · euro constant',
+      metric: t('plan.metrics.retireConstant'),
       pick: (s) => s.netWorthAtRetirementCents,
     },
     {
-      metric: 'Patrimoine à la retraite · nominal',
+      metric: t('plan.metrics.retireNominal'),
       pick: (s) => s.netWorthAtRetirementNominalCents,
     },
     {
-      metric: 'Liquidités après achat · euro constant',
+      metric: t('plan.metrics.liquidConstant'),
       pick: (s) => s.liquidAssetsAfterHomePurchaseCents,
     },
     {
-      metric: 'Liquidités après achat · nominal',
+      metric: t('plan.metrics.liquidNominal'),
       pick: (s) => s.liquidAssetsAfterHomePurchaseNominalCents,
     },
     {
-      metric: 'Intérêts totaux · euro constant',
+      metric: t('plan.metrics.interestConstant'),
       pick: (s) => s.totalInterestPaidCents,
     },
     {
-      metric: 'Intérêts totaux · nominal',
+      metric: t('plan.metrics.interestNominal'),
       pick: (s) => s.totalInterestPaidNominalCents,
     },
     {
-      metric: 'Cash minimum · euro constant',
+      metric: t('plan.metrics.minCashConstant'),
       pick: (s) => s.minCashCents,
     },
     {
-      metric: 'Cash minimum · nominal',
+      metric: t('plan.metrics.minCashNominal'),
       pick: (s) => s.minCashNominalCents,
     },
   ];

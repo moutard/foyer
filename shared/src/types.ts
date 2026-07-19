@@ -28,7 +28,11 @@ export const ASSET_KINDS: AssetKind[] = [
 
 export type ValuationType = 'quantity' | 'direct';
 
-export type LiabilityKind = 'mortgage' | 'other';
+export const LIABILITY_KINDS = ['mortgage', 'loan', 'other'] as const;
+export type LiabilityKind = (typeof LIABILITY_KINDS)[number];
+
+export const LIABILITY_REPAYMENT_TYPES = ['amortising', 'fixed_due_date'] as const;
+export type LiabilityRepaymentType = (typeof LIABILITY_REPAYMENT_TYPES)[number];
 
 // ---------------------------------------------------------------------------
 // Family members & auth
@@ -142,6 +146,10 @@ export interface AssetDTO {
   /** allTimeChangeCents converted into the household display currency (for cross-currency aggregation) */
   allTimeChangeInDisplayCurrencyCents: number;
   allTimeChangePct: number | null;
+  /** tax wrapper: PEA, CTO, Assurance-vie, PEA-PME… (null if not applicable) */
+  envelope: string | null;
+  /** security identifier (mainly for imported holdings) */
+  isin: string | null;
   notes: string | null;
   archived: boolean;
   owners: AssetOwnerDTO[];
@@ -162,6 +170,8 @@ export interface CreateAssetInput {
   quantity?: string | null;
   unitPriceCents?: number | null;
   currentValueCents?: number | null;
+  envelope?: string | null;
+  isin?: string | null;
   notes?: string | null;
   owners: AssetOwnerInput[];
 }
@@ -172,6 +182,8 @@ export interface UpdateAssetInput {
   quantity?: string | null;
   unitPriceCents?: number | null;
   currentValueCents?: number | null;
+  envelope?: string | null;
+  isin?: string | null;
   notes?: string | null;
   owners?: AssetOwnerInput[];
 }
@@ -210,14 +222,21 @@ export interface AnalyzeStatementInput {
 
 export interface AnalyzeStatementResultDTO {
   proposals: ImportedAssetProposalDTO[];
+  /** valuation date detected in the statement (YYYY-MM-DD), or null */
+  statementDate: string | null;
+  /** tax wrapper detected in the statement (PEA, CTO…), or null */
+  envelope: string | null;
 }
 
 export interface CreateImportedAssetsInput {
+  /** date the values are valued at — used to date the history point (for old statements) */
+  asOfDate?: string | null;
   assets: CreateAssetInput[];
 }
 
 export interface CreateImportedAssetsResultDTO {
   created: number;
+  updated: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -229,10 +248,12 @@ export interface LiabilityDTO {
   name: string;
   kind: LiabilityKind;
   currency: Currency;
+  repaymentType: LiabilityRepaymentType;
   currentBalanceCents: number;
   originalAmountCents: number | null;
   interestRateBps: number | null;
   startDate: string | null;
+  dueDate: string | null;
   termMonths: number | null;
   linkedAssetId: number | null;
   linkedAssetName: string | null;
@@ -245,10 +266,12 @@ export interface CreateLiabilityInput {
   name: string;
   kind: LiabilityKind;
   currency: Currency;
+  repaymentType?: LiabilityRepaymentType;
   currentBalanceCents: number;
   originalAmountCents?: number | null;
   interestRateBps?: number | null;
   startDate?: string | null;
+  dueDate?: string | null;
   termMonths?: number | null;
   linkedAssetId?: number | null;
   notes?: string | null;
@@ -256,10 +279,13 @@ export interface CreateLiabilityInput {
 
 export interface UpdateLiabilityInput {
   name?: string;
+  kind?: LiabilityKind;
+  repaymentType?: LiabilityRepaymentType;
   currentBalanceCents?: number;
   originalAmountCents?: number | null;
   interestRateBps?: number | null;
   startDate?: string | null;
+  dueDate?: string | null;
   termMonths?: number | null;
   linkedAssetId?: number | null;
   notes?: string | null;
@@ -351,10 +377,13 @@ export interface NetWorthHistoryPointDTO {
 export interface SettingsDTO {
   displayCurrency: Currency;
   lastExchangeRateRefreshAt: string | null;
+  onboardingCompletedAt: string | null;
 }
 
 export interface UpdateSettingsInput {
   displayCurrency?: Currency;
+  /** When true, stamps onboardingCompletedAt to now. */
+  onboardingCompleted?: boolean;
 }
 
 export interface DatabaseInfoDTO {
@@ -445,9 +474,18 @@ export const BUDGET_ICON_KEYS: BudgetIconKey[] = [
   'other',
 ];
 
+export interface BudgetMonthDTO {
+  id: number;
+  year: number;
+  month: number;
+  source: 'manual' | 'statement';
+  notes: string | null;
+}
+
 export interface BudgetLineDTO {
   id: number;
   categoryId: number;
+  monthId: number | null;
   label: string | null;
   amountCents: number;
   currency: Currency;
@@ -473,6 +511,8 @@ export interface BudgetCategoryDTO {
 
 export interface BudgetDTO {
   displayCurrency: Currency;
+  /** Null = recurring plan (used by the financial plan). Set = a calendar month. */
+  month: BudgetMonthDTO | null;
   categories: BudgetCategoryDTO[];
   monthlyTotalCents: number;
   annualTotalCents: number;
@@ -493,6 +533,8 @@ export interface UpdateBudgetCategoryInput {
 
 export interface CreateBudgetLineInput {
   categoryId: number;
+  /** Null/omitted = recurring plan. */
+  monthId?: number | null;
   label?: string | null;
   amountCents: number;
   currency: Currency;
@@ -509,6 +551,51 @@ export interface UpdateBudgetLineInput {
   notes?: string | null;
 }
 
+export interface CreateBudgetMonthInput {
+  year: number;
+  month: number;
+  notes?: string | null;
+}
+
+/** One debit from a bank statement, categorized for budget import. */
+export interface BudgetStatementTransactionDTO {
+  date: string | null;
+  label: string;
+  amountCents: number;
+  currency: Currency;
+  /** Matched budget category id (or null if unmatched → Autre). */
+  categoryId: number | null;
+  categoryKey: BudgetIconKey;
+  include: boolean;
+}
+
+export interface AnalyzeBudgetStatementResultDTO {
+  year: number;
+  month: number;
+  currency: Currency;
+  transactions: BudgetStatementTransactionDTO[];
+}
+
+export interface ApplyBudgetStatementInput {
+  year: number;
+  month: number;
+  currency: Currency;
+  /** Reviewed transactions to aggregate into the month's budget lines. */
+  transactions: Array<{
+    label: string;
+    amountCents: number;
+    currency: Currency;
+    categoryId: number;
+    include?: boolean;
+  }>;
+}
+
+export interface ApplyBudgetStatementResultDTO {
+  month: BudgetMonthDTO;
+  lineCount: number;
+  totalCents: number;
+}
+
 // ---------------------------------------------------------------------------
 // Plan / scenarios
 // ---------------------------------------------------------------------------
@@ -522,21 +609,34 @@ export type ScenarioBalanceKind =
   | 'mortgage';
 
 export type ScenarioEventType =
-  | 'buy_home'
-  | 'retire'
-  | 'stop_working'
+  | 'home_purchase'
+  | 'retirement'
+  | 'income_change'
+  | 'spending_change'
   | 'one_time_expense'
   | 'one_time_income'
-  | 'spending_change';
+  | 'investment_contribution_change'
+  | 'inheritance'
+  | 'marriage'
+  | 'stop_working'; // legacy — prefer income_change
 
 export const SCENARIO_EVENT_TYPES: ScenarioEventType[] = [
-  'buy_home',
-  'retire',
-  'stop_working',
+  'home_purchase',
+  'retirement',
+  'income_change',
+  'spending_change',
   'one_time_expense',
   'one_time_income',
-  'spending_change',
+  'investment_contribution_change',
+  'inheritance',
+  'marriage',
+  'stop_working',
 ];
+
+export type FundingSource = 'available_cash' | 'investment_portfolio';
+export type DepositType = 'percentage' | 'amount';
+export type AmountChangeMode = 'replace' | 'increase_by' | 'decrease_by';
+export type CashDestination = 'cash' | 'investment';
 
 export interface ScenarioMemberDTO {
   id: number;
@@ -557,13 +657,53 @@ export interface ScenarioBalanceDTO {
   metadata: Record<string, unknown> | null;
 }
 
+/** @deprecated Use HomePurchasePayload — kept for reading old payloads. */
 export interface BuyHomePayload {
   purchasePriceCents: number;
   depositPctBps: number;
   interestRateBps: number;
   termMonths: number;
-  /** Optional label for the property. */
   name?: string;
+}
+
+export interface HomePurchasePayload {
+  purchasePriceCents: number;
+  depositType: DepositType;
+  /** Percent points * 100 as bps when percentage; cents when amount. */
+  depositValue: number;
+  interestRateBps: number;
+  termYears: number;
+  purchaseTaxCents: number;
+  legalAndMovingCostsCents: number;
+  annualMaintenanceBps: number;
+  fundingOrder: FundingSource[];
+  allowEmergencyFund?: boolean;
+  name?: string;
+  /** Legacy fields still accepted when migrating old events. */
+  depositPctBps?: number;
+  termMonths?: number;
+}
+
+export interface RetirementPayload {
+  scenarioMemberId?: number;
+  retirementAge?: number;
+  incomeAfterRetirementAnnualCents?: number;
+}
+
+export interface IncomeChangePayload {
+  scenarioMemberId?: number;
+  mode: AmountChangeMode;
+  annualAmountCents: number;
+  /** Set when created by the first-login wizard (dedupe seeding). */
+  seededBy?: 'onboarding';
+}
+
+export interface MarriagePayload {
+  spouseScenarioMemberId?: number;
+  /** Reserved for future tax modelling. */
+  jointTaxation?: boolean;
+  /** Set when created by the first-login wizard (dedupe seeding). */
+  seededBy?: 'onboarding';
 }
 
 export interface StopWorkingPayload {
@@ -575,27 +715,44 @@ export interface OneTimeCashflowPayload {
   amountCents: number;
   /** Prefer drawing from / adding to cash vs investments. */
   source?: 'cash' | 'investments';
+  destination?: CashDestination;
 }
 
 export interface SpendingChangePayload {
+  mode?: AmountChangeMode;
+  annualAmountCents?: number;
   /** Absolute annual spending override from this year onward (display currency). */
   annualSpendingCents?: number;
   /** Or a relative change in basis points applied to current spending. */
   changeBps?: number;
+  recurring?: boolean;
+  endYear?: number;
+}
+
+export interface InvestmentContributionChangePayload {
+  annualInvestmentContributionCents: number;
 }
 
 export type ScenarioEventPayload =
+  | HomePurchasePayload
   | BuyHomePayload
+  | RetirementPayload
+  | IncomeChangePayload
+  | MarriagePayload
   | StopWorkingPayload
   | OneTimeCashflowPayload
   | SpendingChangePayload
+  | InvestmentContributionChangePayload
   | Record<string, never>;
 
 export interface ScenarioEventDTO {
   id: number;
   type: ScenarioEventType;
   year: number;
+  title: string | null;
   label: string | null;
+  description: string | null;
+  enabled: boolean;
   payload: ScenarioEventPayload;
 }
 
@@ -611,6 +768,16 @@ export interface ScenarioAssumptionsDTO {
   /** Null means use seeded annual spending from budget. */
   annualSpendingCents: number | null;
   displayCurrency: Currency;
+  /** Cash below this floor is not used for deposits/expenses unless allowEmergencyFund. */
+  emergencyFundFloorCents: number;
+}
+
+export interface EventImpactPreviewDTO {
+  cashDeltaCents: number;
+  investmentsDeltaCents: number;
+  mortgageDeltaCents: number;
+  monthlyPaymentDeltaCents: number;
+  warnings: string[];
 }
 
 export interface ScenarioDTO {
@@ -672,19 +839,26 @@ export interface UpdateScenarioAssumptionsInput {
   retirementSpendingCents?: number | null;
   projectionEndAge?: number;
   annualSpendingCents?: number | null;
+  emergencyFundFloorCents?: number;
 }
 
 export interface CreateScenarioEventInput {
   type: ScenarioEventType;
   year: number;
+  title?: string | null;
   label?: string | null;
+  description?: string | null;
+  enabled?: boolean;
   payload?: ScenarioEventPayload;
 }
 
 export interface UpdateScenarioEventInput {
   type?: ScenarioEventType;
   year?: number;
+  title?: string | null;
   label?: string | null;
+  description?: string | null;
+  enabled?: boolean;
   payload?: ScenarioEventPayload;
 }
 

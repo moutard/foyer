@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Card, Button, Spin, Empty, Modal } from 'antd';
+import { Card, Button, Empty, Modal, Spin } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
+import { useTranslation } from 'react-i18next';
 import type { FamilyMemberDTO } from '@finance/shared';
 import { useFamilyMembers, useDeleteFamilyMember } from '../api/familyMembers';
 import { MemberTable } from '../components/members/MemberTable';
@@ -8,6 +9,7 @@ import { MemberFormModal } from '../components/members/MemberFormModal';
 import { CredentialsModal } from '../components/members/CredentialsModal';
 
 export function FamilyMembersPage() {
+  const { t } = useTranslation();
   const { data: members, isLoading } = useFamilyMembers();
   const deleteMutation = useDeleteFamilyMember();
   const [formState, setFormState] = useState<{ open: boolean; member?: FamilyMemberDTO }>({ open: false });
@@ -17,9 +19,9 @@ export function FamilyMembersPage() {
 
   function handleDelete(member: FamilyMemberDTO) {
     Modal.confirm({
-      title: `Supprimer ${member.firstName} ${member.lastName} ?`,
-      content: 'Les actifs qui lui sont assignés perdront ce propriétaire. Cette action est définitive.',
-      okText: 'Supprimer',
+      title: t('family.deleteTitle', { name: `${member.firstName} ${member.lastName}` }),
+      content: t('family.deleteBody'),
+      okText: t('common.delete'),
       okButtonProps: { danger: true },
       onOk: () => deleteMutation.mutate(member.id),
     });
@@ -35,10 +37,10 @@ export function FamilyMembersPage() {
 
   return (
     <Card
-      title="Membres de la famille"
+      title={t('family.title')}
       extra={
         <Button type="primary" icon={<PlusOutlined />} onClick={() => setFormState({ open: true })}>
-          Ajouter un membre
+          {t('family.add')}
         </Button>
       }
     >
@@ -50,7 +52,7 @@ export function FamilyMembersPage() {
           onAttachCredentials={(member) => setCredentialsState({ open: true, member })}
         />
       ) : (
-        <Empty description="Aucun membre pour le moment" style={{ padding: 40 }} />
+        <Empty description={t('family.empty')} style={{ padding: 40 }} />
       )}
 
       <MemberFormModal
